@@ -17,6 +17,7 @@ mod app;
 mod appearance;
 mod assets;
 mod bluetooth;
+mod calendar;
 mod claude;
 mod clock;
 mod desktop_corner;

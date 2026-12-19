@@ -222,17 +222,11 @@ impl WindowCorners {
                 frame.key = None;
             }
         }
-        // Visual stage reaches the dock panel's top edge (the same gap as the
-        // side gutters): the stage glass then sits directly above the dock with
-        // no raw-wallpaper strip between them. AppBar window clipping still
-        // uses the real work area above.
-        let visual_stage = RECT {
-            bottom: (stage.bottom + gap).min(monitor.screen.bottom),
-            ..stage
-        };
+        // The stage glass ends at the real work area, leaving the same 12 px
+        // gap to the dock panel top as it has to the menu bar bottom.
         let key = FrameKey {
             screen: monitor.screen,
-            stage: visual_stage,
+            stage,
             bar,
             radius,
         };

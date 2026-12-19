@@ -1,11 +1,13 @@
-//! Read-only identity and icon cache. Never changes Windows' visibility choices.
+//! Identity, icon cache, and tray-icon visibility: per the user's request all
+//! registered notification icons are promoted to the visible tray so the
+//! top bar can show them directly without an overflow chevron.
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
 };
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HWND, LPARAM},
+        Foundation::{CloseHandle, HWND, LPARAM, WPARAM},
         System::{
             Registry::*,
             Threading::{
@@ -19,7 +21,8 @@ use windows::{
                 Shell_NotifyIconGetRect,
             },
             WindowsAndMessaging::{
-                EnumWindows, FindWindowExW, GetWindowThreadProcessId, HWND_MESSAGE,
+                EnumWindows, FindWindowExW, GetWindowThreadProcessId, HWND_BROADCAST, HWND_MESSAGE,
+                SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_SETTINGCHANGE,
             },
         },
     },
@@ -167,6 +170,91 @@ pub(super) fn records() -> Vec<Record> {
             }
         }
         records
+    }
+}
+
+/// Promotes every registered notification icon to the visible tray: sets
+/// `IsPromoted = 1` under HKCU\Control Panel\NotifyIconSettings. Returns
+/// whether anything changed. Explorer picks the change up when notified via
+/// `notify_visibility_changed`, so already-running hidden icons move into the
+/// live tray (and therefore into Muelle's top bar) without an Explorer restart.
+pub(super) fn promote_all() -> bool {
+    let mut root = HKEY::default();
+    // SAFETY: Registry keys are opened for read/write, values are 4-byte
+    // DWORDs, and every handle is closed by `Key`.
+    unsafe {
+        if RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PATH,
+            None,
+            KEY_READ | KEY_SET_VALUE,
+            &mut root,
+        )
+        .is_err()
+        {
+            return false;
+        }
+        let root = Key(root);
+        let mut changed = false;
+        for index in 0..4096 {
+            let mut name = [0u16; 256];
+            let mut len = name.len() as u32;
+            if RegEnumKeyExW(
+                root.0,
+                index,
+                Some(PWSTR(name.as_mut_ptr())),
+                &mut len,
+                None,
+                None,
+                None,
+                None,
+            )
+            .is_err()
+            {
+                break;
+            }
+            let mut key = HKEY::default();
+            if RegOpenKeyExW(
+                root.0,
+                PCWSTR(name.as_ptr()),
+                None,
+                KEY_READ | KEY_SET_VALUE,
+                &mut key,
+            )
+            .is_err()
+            {
+                continue;
+            }
+            let key = Key(key);
+            if number(key.0, w!("IsPromoted")) == Some(1) {
+                continue;
+            }
+            let one = 1u32.to_le_bytes();
+            if RegSetValueExW(key.0, w!("IsPromoted"), None, REG_DWORD, Some(&one)).0 == 0 {
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
+/// Tells Explorer (and listening tray apps) that the icon visibility list
+/// changed, as the Settings toggle does.
+pub(super) fn notify_visibility_changed() {
+    let area = w!("NotifyIconSettings");
+    // SAFETY: Broadcast with a hung-window timeout; the string lives through
+    // the call and no output is needed.
+    unsafe {
+        let mut result = 0usize;
+        let _ = SendMessageTimeoutW(
+            HWND_BROADCAST,
+            WM_SETTINGCHANGE,
+            WPARAM(0),
+            LPARAM(area.as_ptr() as isize),
+            SMTO_ABORTIFHUNG,
+            500,
+            Some(&raw mut result),
+        );
     }
 }
 

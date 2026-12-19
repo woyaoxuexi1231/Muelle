@@ -208,7 +208,7 @@ impl Client {
         }
     }
 
-    fn disconnect(&mut self) {
+    pub(super) fn disconnect(&mut self) {
         // SAFETY: Registrations and COM objects belong to this MTA.
         unsafe {
             if let Some(root) = self.event_root.take() {

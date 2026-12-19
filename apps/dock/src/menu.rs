@@ -274,6 +274,16 @@ const CHECK_MARK: char = '\u{E73E}';
 /// Set by the window procedure when the menu loses the focus or the mouse.
 static DISMISSED: AtomicBool = AtomicBool::new(false);
 
+/// Whether the popup window procedure asked the active popup to close.
+pub(crate) fn dismissed() -> bool {
+    DISMISSED.load(Ordering::Relaxed)
+}
+
+/// Clears the dismissal flag before a popup opens.
+pub(crate) fn reset_dismissed() {
+    DISMISSED.store(false, Ordering::Relaxed);
+}
+
 struct Row {
     /// `None` for a separator.
     command: Option<u32>,
@@ -935,7 +945,7 @@ pub(crate) fn animate_spring(menu: &ContainerVisual, open: bool) -> Result<()> {
 
 /// A menu's window. With `framed`, Windows rounds its corners and casts its
 /// shadow; without, the menu draws its own, so that it can move.
-fn create_window(class: PCWSTR, framed: bool) -> Result<HWND> {
+pub(crate) fn create_window(class: PCWSTR, framed: bool) -> Result<HWND> {
     // SAFETY: The class has a procedure that lives for the whole process, and
     // registering it again is refused harmlessly; the window is configured
     // before it is shown.
@@ -1101,12 +1111,12 @@ fn strip_mnemonic(label: &str) -> (String, Option<char>) {
 }
 
 /// The user's accent color, as macOS highlights menus with its own.
-fn accent() -> Color {
+pub(crate) fn accent() -> Color {
     muelle_shell::system::accent_color()
         .map_or(rgba(10, 132, 255, 255), |[r, g, b]| rgba(r, g, b, 255))
 }
 
-fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
+pub(crate) fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
     Color {
         A: a,
         R: r,
@@ -1115,7 +1125,7 @@ fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
     }
 }
 
-fn add_sprite(
+pub(crate) fn add_sprite(
     layers: &windows::UI::Composition::VisualCollection,
     brush: windows::UI::Composition::CompositionBrush,
     x: f32,

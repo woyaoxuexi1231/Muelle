@@ -268,6 +268,16 @@ fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option
                 kind,
             }));
         }
+        // Muelle's own calendar flyout, drawn like the other status menus.
+        if let Some((kind @ StatusMenu::Calendar, anchor)) = bar.status_menu_at(x, y) {
+            bar.dismiss_island(&gfx)?;
+            return Ok(Some(Outside::StatusMenu {
+                gfx: gfx.clone(),
+                anchor,
+                look: crate::appearance::menu_bar(),
+                kind,
+            }));
+        }
         // The battery's power modes, as macOS's battery menu.
         if let Some((kind @ StatusMenu::Power, anchor)) = bar.status_menu_at(x, y)
             && super::status_menus::battery_has_menu()
@@ -329,7 +339,10 @@ fn context_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Opti
         // The speaker's devices, and the battery's power modes.
         if let Some((kind, anchor)) = bar.status_menu_at(x, y)
             && match kind {
-                StatusMenu::Sound | StatusMenu::Network | StatusMenu::ControlCenter => true,
+                StatusMenu::Sound
+                | StatusMenu::Network
+                | StatusMenu::ControlCenter
+                | StatusMenu::Calendar => true,
                 StatusMenu::Power => super::status_menus::battery_has_menu(),
             }
         {

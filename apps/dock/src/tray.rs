@@ -152,6 +152,13 @@ impl Watch {
                             }
                             live_buttons.remove(&id);
                         }
+                        // Show every tray icon directly in the top bar: promote
+                        // any hidden registration, then let Explorer settle.
+                        if registry::promote_all() {
+                            registry::notify_visibility_changed();
+                            std::thread::sleep(Duration::from_millis(250));
+                            client.disconnect();
+                        }
                         let records = registry::records();
                         let owners = registry::owners(&records);
                         let buttons = if records.is_empty() {

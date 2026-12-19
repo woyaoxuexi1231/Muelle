@@ -17,6 +17,8 @@ pub enum StatusMenu {
     Network,
     /// Muelle's own control center in place of Windows quick settings.
     ControlCenter,
+    /// Muelle's own calendar flyout in place of Windows' notification center.
+    Calendar,
 }
 
 impl MenuBar {
@@ -35,6 +37,7 @@ impl MenuBar {
                     Action::Power => StatusMenu::Power,
                     Action::Network => StatusMenu::Network,
                     Action::QuickSettings => StatusMenu::ControlCenter,
+                    Action::Clock if self.clock_target.is_none() => StatusMenu::Calendar,
                     _ => return None,
                 };
                 Some((

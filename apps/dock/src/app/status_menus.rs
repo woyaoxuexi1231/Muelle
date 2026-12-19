@@ -42,6 +42,10 @@ pub(super) fn battery_has_menu() -> bool {
 }
 
 pub(super) fn show(gfx: &Gfx, anchor: POINT, look: crate::appearance::Look, kind: StatusMenu) {
+    if kind == StatusMenu::Calendar {
+        crate::calendar::show(gfx, main_window(), anchor, look);
+        return;
+    }
     let mut networks: Vec<wifi::Network> = Vec::new();
     let (items, outputs, inputs) = match kind {
         StatusMenu::Sound => {
@@ -64,6 +68,7 @@ pub(super) fn show(gfx: &Gfx, anchor: POINT, look: crate::appearance::Look, kind
             (network_items(&networks), Vec::new(), Vec::new())
         }
         StatusMenu::ControlCenter => (control_center_items(), Vec::new(), Vec::new()),
+        StatusMenu::Calendar => unreachable!(),
     };
     with_app("abrir menú de estado", |app| {
         app.menu_open = true;
@@ -120,7 +125,7 @@ fn open(kind: StatusMenu) {
         StatusMenu::Sound => "ms-settings:sound",
         StatusMenu::Power => "ms-settings:powersleep",
         StatusMenu::Network => "ms-settings:network-wifi",
-        StatusMenu::ControlCenter => "ms-settings:",
+        StatusMenu::ControlCenter | StatusMenu::Calendar => "ms-settings:",
     };
     if let Err(error) = shell_work::dispatch(ShellAction::Open { id: page.into() }) {
         eprintln!("muelle: operación no iniciada: {error:#}");

@@ -184,7 +184,9 @@ impl MenuBar {
         let layers = root.Children()?;
         // Without transparency the bar is solid, as macOS draws it with
         // "Reduce transparency".
-        let theme = Theme::for_bar(appearance::Look {
+        // Same material as the dock bar (not the denser menu-bar variant):
+        // tint, sheen, rim and lens coating all come from the dock theme.
+        let theme = Theme::new(appearance::Look {
             material: look.material,
             light: look.light,
             glass: look.glass,
@@ -472,9 +474,8 @@ impl MenuBar {
                 Action::TrayIcon(icon.id),
             ));
         }
-        // The notification area (antivirus, OneDrive, apps in the background)
-        // lives only in the hidden taskbar; this arrow opens its flyout.
-        items.push((symbol(&[(glyph::HIDDEN_ICONS, 1.0)])?, Action::HiddenIcons));
+        // Every tray icon is promoted to the visible tray (see tray::registry),
+        // so the bar shows them all directly and has no overflow chevron.
         if status.buttons.task_view {
             items.push((symbol(&[(glyph::TASK_VIEW, 1.0)])?, Action::TaskView));
         }
