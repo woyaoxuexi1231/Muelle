@@ -81,6 +81,7 @@ impl Clock {
         let locale = match language {
             Language::Es => "es",
             Language::Fr => "fr",
+            Language::De => "de",
             Language::Pt => "pt",
             Language::Ru => "ru",
             Language::Zh => "zh-Hans",

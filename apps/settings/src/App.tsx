@@ -1191,6 +1191,14 @@ export function App() {
                     onChange={(menuBarIslandAiNotices) => update({ menuBarIslandAiNotices })}
                   />
                 </SubRow>
+                {/* Files dropped anywhere on the bar land on the shelf, with or without an island. */}
+                <SubRow label={t.menuBarShelf} hint={t.menuBarShelfHint} open={config.menuBar}>
+                  <Toggle
+                    label={t.menuBarShelf}
+                    checked={config.menuBarShelf ?? true}
+                    onChange={(menuBarShelf) => update({ menuBarShelf })}
+                  />
+                </SubRow>
                 <SubRow label={t.menuBarUsageSeparate} hint={t.menuBarUsageSeparateHint} open={usageAvailable}>
                   <Toggle
                     label={t.menuBarUsageSeparate}

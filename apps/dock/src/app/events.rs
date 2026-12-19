@@ -394,6 +394,7 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
                 MirrorEvent::DpiChanged => {}
                 MirrorEvent::Context(x, y) => context = Some((x, y)),
                 MirrorEvent::Press(x, y) => {
+                    bar.press_shelf(x, y);
                     if !bar.press_progress(&gfx, x, y)?
                         && !bar.press_library_search(&gfx, x, y)?
                         && !bar.press_library_scroll(&gfx, x, y)?
@@ -449,6 +450,9 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
 
 pub fn menu_bar_slider_press(x: f32, y: f32) {
     with_app("volumen", |app| {
+        if let Some(bar) = &mut app.menubar {
+            bar.press_shelf(x, y);
+        }
         if let Some(bar) = &mut app.menubar
             && !bar.press_progress(&app.gfx, x, y)?
             && !bar.press_library_search(&app.gfx, x, y)?
@@ -833,6 +837,28 @@ pub fn menu_bar_dismiss_island() {
         Some(bar) => bar.dismiss_island(&app.gfx),
         None => Ok(()),
     });
+}
+
+/// The island's shelf changed: the primary bar redraws, and its copies.
+pub fn menu_bar_shelf_changed() {
+    with_app("estantería de la isla", |app| match &mut app.menubar {
+        Some(bar) => bar.refresh(&app.gfx),
+        None => Ok(()),
+    });
+}
+
+/// Files dragged over the menu bar whose window is `window`, or its copy on
+/// another display. Returns whether a drop there would keep a copy.
+pub fn menu_bar_shelf_drag(window: isize, event: crate::menubar::ShelfDrag) -> bool {
+    with_app_value("estantería de la isla", |app| {
+        let gfx = app.gfx.clone();
+        match &mut app.menubar {
+            Some(primary) => Ok(primary
+                .with_bar(&gfx, window, |bar| bar.shelf_drag(&gfx, event))?
+                .unwrap_or(false)),
+            None => Ok(false),
+        }
+    })
 }
 
 /// Redraws the menu bar from what it reads on each draw (input language,

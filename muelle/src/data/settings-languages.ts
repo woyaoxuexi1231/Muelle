@@ -1,6 +1,7 @@
 import en from "../../../apps/settings/src/i18n/en.json";
 import es from "../../../apps/settings/src/i18n/es.json";
 import fr from "../../../apps/settings/src/i18n/fr.json";
+import de from "../../../apps/settings/src/i18n/de.json";
 import zh from "../../../apps/settings/src/i18n/zh.json";
 import hi from "../../../apps/settings/src/i18n/hi.json";
 import ar from "../../../apps/settings/src/i18n/ar.json";
@@ -14,6 +15,7 @@ export const settingsLanguages = [
   { value: "en", label: "English" },
   { value: "es", label: "Español" },
   { value: "fr", label: "Français" },
+  { value: "de", label: "Deutsch" },
   { value: "zh", label: "简体中文" },
   { value: "hi", label: "हिन्दी" },
   { value: "ar", label: "العربية" },
@@ -103,6 +105,12 @@ export const settingsText = {
     "Réglages de Muelle",
     "Vous pouvez aussi retirer Démarrer, Téléchargements ou la Corbeille par un clic droit dans Muelle.",
     "Valeurs de démonstration ; la compatibilité dépend de l’appareil.",
+  ),
+  de: preview(
+    de,
+    "Muelle-Einstellungen",
+    "Du kannst in Muelle auch mit der rechten Maustaste auf Start, Downloads oder den Papierkorb klicken und Aus dem Dock entfernen wählen.",
+    "Nur Beispielwerte; die Unterstützung hängt vom Gerät ab.",
   ),
   zh: preview(
     zh,

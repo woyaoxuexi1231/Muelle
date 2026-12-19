@@ -7,7 +7,7 @@
   Muelle replaces the Windows taskbar with a customizable dock and an optional
   macOS-style menu bar.
 
-  **English** · [Español](README.es.md) · [Français](README.fr.md) · [فارسی](README.fa.md)
+  **English** · [Español](README.es.md) · [Français](README.fr.md) · [فارسی](README.fa.md) · [Deutsch](README.de.md)
 
 </div>
 
@@ -93,9 +93,11 @@
   Claude uses its Code sign-in, with a local Desktop fallback when account and
   organization can be verified and its saved quota is at most 20 minutes old.
   A web-only sign-in is not read.
+- A shelf on the island: drop files on the menu bar to keep a copy, then drag
+  them into any app. Up to 512 MB per file; it empties when Muelle quits.
 - Separate Settings app with live changes and a configurable Genie animation.
-  Nine languages: English, Spanish, French, Simplified Chinese, Hindi, Arabic,
-  Bengali, Portuguese and Russian. Pick a language or follow Windows automatically.
+  Twelve languages: English, Spanish, French, German, Simplified Chinese, Hindi,
+  Arabic, Bengali, Portuguese, Russian, Korean and Persian. Pick a language or follow Windows automatically.
 
 The Genie effect is **on by default** and can be turned off in Settings → Windows.
 While enabled, Muelle temporarily disables Windows window transitions for

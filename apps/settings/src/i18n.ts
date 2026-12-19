@@ -2,6 +2,7 @@ import type { Language } from "./config";
 import en from "./i18n/en.json";
 import es from "./i18n/es.json";
 import fr from "./i18n/fr.json";
+import de from "./i18n/de.json";
 import zh from "./i18n/zh.json";
 import hi from "./i18n/hi.json";
 import ar from "./i18n/ar.json";
@@ -17,6 +18,7 @@ const TEXTS: Record<ResolvedLanguage, Texts> = {
   en,
   es,
   fr,
+  de,
   zh,
   hi,
   ar,
@@ -35,6 +37,7 @@ export const LANGUAGE_OPTIONS: readonly {
   { value: "en", label: "English" },
   { value: "es", label: "Español" },
   { value: "fr", label: "Français" },
+  { value: "de", label: "Deutsch" },
   { value: "zh", label: "简体中文" },
   { value: "hi", label: "हिन्दी" },
   { value: "ar", label: "العربية" },

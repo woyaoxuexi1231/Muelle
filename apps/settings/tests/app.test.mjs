@@ -22,7 +22,7 @@ for (const file of readdirSync(source).filter((name) => /\.tsx?$/.test(name))) {
   });
   compiled.set(filename, runInThisContext(`(function(require,module,exports){${code}\n})`, { filename }));
 }
-const texts = Object.fromEntries(["en", "es", "fr", "zh", "hi", "ar", "bn", "pt", "ru", "ko", "fa"].map((language) => [
+const texts = Object.fromEntries(["en", "es", "fr", "de", "zh", "hi", "ar", "bn", "pt", "ru", "ko", "fa"].map((language) => [
   language, JSON.parse(readFileSync(path.join(source, "i18n", `${language}.json`), "utf8")),
 ]));
 const base = {
@@ -516,7 +516,7 @@ test("retired Windows status-item overrides expose no controls and create no sav
         menuBarWidgets: old, menuBarBatteryPercent: old, menuBarIconAnimation: old, menuBarIslandShadow: old
       });
       assert.deepEqual([...elements(island.body())].filter((node) => "checked" in node.props).map((node) => node.props.label),
-        [texts[language].islandShow, texts[language].menuBarIslandAiNotices, texts[language].menuBarUsageSeparate, texts[language].islandHoverExpand,
+        [texts[language].islandShow, texts[language].menuBarIslandAiNotices, texts[language].menuBarShelf, texts[language].menuBarUsageSeparate, texts[language].islandHoverExpand,
         texts[language].musicVisualizer, texts[language].menuBarIslandMerged, texts[language].menuBarIslandCoverTint, texts[language].menuBarIslandDarkPopups, texts[language].menuBarUsagePercent, texts[language].menuBarUsageWeekly, texts[language].menuBarUsageManualSpacing]);
       view.fire(32);
       await settle();
@@ -565,6 +565,8 @@ test("the Island section explains what it needs instead of going blank", () => {
         assert.equal(open(t.musicVisualizer), menuBar && menuBarMusic);
         // The Claude notices need only the menu bar.
         assert.equal(open(t.menuBarIslandAiNotices), menuBar);
+        // So does the shelf: files can be dropped on the bar without an island.
+        assert.equal(open(t.menuBarShelf), menuBar);
       }
 });
 
@@ -736,11 +738,13 @@ test("the player design and the merged island show only where they apply, and ea
     assert.equal(control(t.menuBarIslandMerged).props.checked, false);
     assert.equal(control(t.menuBarIslandDarkPopups).props.checked, true);
     assert.equal(control(t.menuBarIslandAiNotices).props.checked, false);
+    assert.equal(control(t.menuBarShelf).props.checked, true);
     for (const [label, value, patch] of [
       [t.menuBarPlayerStyle, "card", { menuBarPlayerStyle: "card" }],
       [t.menuBarIslandMerged, true, { menuBarIslandMerged: true }],
       [t.menuBarIslandDarkPopups, false, { menuBarIslandDarkPopups: false }],
       [t.menuBarIslandAiNotices, true, { menuBarIslandAiNotices: true }],
+      [t.menuBarShelf, false, { menuBarShelf: false }],
     ]) {
       view.change(label, value);
       view.fire(32);

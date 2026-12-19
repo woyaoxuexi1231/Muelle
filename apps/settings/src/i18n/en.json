@@ -157,6 +157,8 @@
   "menuBarClockDay": "Day and time",
   "menuBarClockTime": "Time only",
   "menuBarIslandAiNoticesHint": "Shows in the bar when Claude Code finishes or needs your answer, only while you are in another application, with a button to open it. Turning it on adds Muelle's hooks to Claude Code's settings (a backup is kept); turning it off removes them.",
+  "menuBarShelf": "Shelf",
+  "menuBarShelfHint": "Drop files on the island to keep a copy, then drag them into any app. Up to 512 MB per file and 2 GB in all; it empties when Muelle quits.",
   "musicVisualizer": "Music visualizer",
   "musicVisualizerHint": "Shows 4 animated bars moving to the music.",
   "menuBarLocalMusic": "Always show media island",

@@ -422,6 +422,7 @@ impl App {
             island_merged: self.config.menu_bar_island_merged,
             island_cover_tint: self.config.menu_bar_island_cover_tint,
             island_dark_popups: self.config.menu_bar_island_dark_popups,
+            shelf: self.config.menu_bar_shelf,
             // With the weekly limit or without percentages the usage changes
             // width: size it by what it shows, with the usual spaces unless
             // they were set by hand.
@@ -437,6 +438,10 @@ impl App {
             usage_weekly: self.config.menu_bar_usage_weekly,
             usage_percent: self.config.menu_bar_usage_percent,
         };
+        // Turned off, or with no bar to drop files on, the shelf's copies go.
+        if !self.config.menu_bar || !self.config.menu_bar_shelf {
+            crate::shelf::clear();
+        }
         if !self.config.menu_bar {
             self.menubar = None;
         } else if self.menubar.is_none() {

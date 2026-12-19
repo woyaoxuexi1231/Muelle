@@ -134,6 +134,7 @@ fn language_code(language: Language) -> &'static str {
     match language {
         Language::Es => "es",
         Language::Fr => "fr",
+        Language::De => "de",
         Language::Pt => "pt",
         Language::Ru => "ru",
         Language::Zh => "zh",

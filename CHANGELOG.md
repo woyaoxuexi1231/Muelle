@@ -6,6 +6,30 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
+## [Unreleased]
+
+### English
+
+- The island has a shelf: drop files on the menu bar and it keeps a copy of
+  each, to drag into any app later. A capsule beside the island shows how
+  many it holds and the newest one's thumbnail; click it to see them all.
+  Click a file to open it, drag it out to copy it somewhere else, or remove
+  it with its ×. Files up to 512 MB each, 2 GB and 16 files in all; folders
+  are not kept. The copies live in `%LOCALAPPDATA%\Muelle\Shelf` and are
+  deleted when Muelle quits. It can be turned off in Settings → Island →
+  Shelf.
+
+### Español
+
+- La isla tiene una estantería: suelta archivos sobre la barra superior y
+  guarda una copia de cada uno para arrastrarla después a cualquier
+  aplicación. Una cápsula junto a la isla muestra cuántos hay y la miniatura
+  del último; haz clic en ella para verlos todos. Haz clic en un archivo para
+  abrirlo, arrástralo fuera para copiarlo a otro sitio o quítalo con su ×.
+  Hasta 512 MB por archivo, 2 GB y 16 archivos en total; las carpetas no se
+  guardan. Las copias se guardan en `%LOCALAPPDATA%\Muelle\Shelf` y se borran
+  al salir de Muelle. Se puede desactivar en Ajustes → Isla → Estantería.
+
 ## [0.1.44]
 
 ### English

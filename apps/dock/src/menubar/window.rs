@@ -25,8 +25,8 @@ use super::{
     DISMISS_ISLAND, HIDE_ANIMATION_DONE, HIDE_ANIMATION_TIMER, INPUT_TIMER, ISLAND_HOVER_TIMER,
     MEDIA_CHANGED, MONITOR_TIMER, MUSIC_FOCUS_LOST, MUSIC_LEVELS_CHANGED, MirrorEvent,
     NOTICE_TIMER, PANEL_CLOSE_DONE, PANEL_CLOSE_TIMER, POINTER_TIMER, PROGRESS_TIMER,
-    REGISTRY_CHANGED, SECONDS_TIMER, SHRINK_WINDOW, SPI_SETWORKAREA, STATUS_CHANGED, TICK,
-    TICK_PENDING, TRACK_GAP_TIMER, TRAY_CHANGED, TRAY_REGISTRY_CHANGED, USAGE_CHANGED,
+    REGISTRY_CHANGED, SECONDS_TIMER, SHELF_DRAG, SHRINK_WINDOW, SPI_SETWORKAREA, STATUS_CHANGED,
+    TICK, TICK_PENDING, TRACK_GAP_TIMER, TRAY_CHANGED, TRAY_REGISTRY_CHANGED, USAGE_CHANGED,
     VOLUME_CAPTURE_LOST, VOLUME_TIMER, WM_MOUSELEAVE, WM_POWERBROADCAST,
 };
 
@@ -45,6 +45,8 @@ pub(super) struct HitZones {
     pub(super) panel_bottom: i32,
     /// The speaker icon while its volume slider is open, else empty.
     pub(super) speaker: (i32, i32),
+    /// The shelf's capsule beside the island, else empty.
+    pub(super) shelf: (i32, i32),
 }
 
 impl HitZones {
@@ -53,7 +55,11 @@ impl HitZones {
         let within = |(left, right): (i32, i32)| point.x >= left && point.x < right;
         let in_bar = point.y >= self.bar_top && point.y < self.bar_bottom;
         let in_panel = point.y >= self.bar_bottom && point.y < self.panel_bottom;
-        (in_bar && (within(self.triggers) || within(self.usage) || within(self.speaker)))
+        (in_bar
+            && (within(self.triggers)
+                || within(self.usage)
+                || within(self.speaker)
+                || within(self.shelf)))
             || (in_panel && within(self.panel))
     }
 
@@ -155,6 +161,11 @@ pub(super) unsafe extern "system" fn mirror_proc(
         SHRINK_WINDOW => MirrorEvent::FinishWindowShrink,
         DISMISS_ISLAND => MirrorEvent::Dismiss,
         WM_DPICHANGED => MirrorEvent::DpiChanged,
+        // Outside the dock's borrow: the drag runs its own message loop.
+        SHELF_DRAG => {
+            crate::shelf::drag_out(w.0 as u64);
+            return LRESULT(0);
+        }
         WM_CAPTURECHANGED => {
             // Avoid reentering the app borrow inside Set/ReleaseCapture.
             unsafe {
@@ -274,6 +285,9 @@ pub(super) unsafe extern "system" fn bar_proc(
         PANEL_CLOSE_DONE => app::menu_bar_finish_panel_close(Some(w.0)),
         SHRINK_WINDOW => app::menu_bar_finish_window_shrink(),
         DISMISS_ISLAND => app::menu_bar_dismiss_island(),
+        // Outside the dock's borrow: the drag runs its own message loop.
+        SHELF_DRAG => crate::shelf::drag_out(w.0 as u64),
+        crate::shelf::CHANGED => app::menu_bar_shelf_changed(),
         REGISTRY_CHANGED => app::menu_bar_registry_changed(),
         ACCESSORIES_CHANGED => app::menu_bar_accessories_changed(),
         MEDIA_CHANGED => app::menu_bar_media_changed(),

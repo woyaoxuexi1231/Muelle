@@ -41,6 +41,7 @@ mod recovery;
 mod scene;
 mod screen_corners;
 mod search_worker;
+mod shelf;
 mod shell_work;
 mod strings;
 mod thumbnails;

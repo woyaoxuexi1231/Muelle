@@ -13,7 +13,7 @@ use windows::{
         UI::{
             Shell::{
                 IShellItem, IShellItem2, IShellItemImageFactory, SHCreateItemFromParsingName,
-                SHCreateStreamOnFileEx, SHDefExtractIconW, SIIGBF_ICONONLY,
+                SHCreateStreamOnFileEx, SHDefExtractIconW, SIIGBF_ICONONLY, SIIGBF_RESIZETOFIT,
             },
             WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO},
         },
@@ -317,6 +317,50 @@ pub fn item_icon(item: &IShellItem, size: u32) -> Option<IconImage> {
     read_pixels(&bitmap)
 }
 
+/// A file's picture at up to `size` pixels, as Explorer's large icons view
+/// shows it: a thumbnail of an image, a video or a document when Windows has
+/// one, else its icon. Centred on a transparent square, so a wide photo keeps
+/// its shape. Thumbnail handlers can be slow: call it off the UI thread, from
+/// a thread with COM initialized.
+#[must_use]
+pub fn thumbnail(path: &str, size: u32) -> Option<IconImage> {
+    let side = size as i32;
+    // SAFETY: The strings passed remain alive for each call; the bitmap is
+    // owned from here.
+    let bitmap = unsafe {
+        let factory: IShellItemImageFactory =
+            SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
+        OwnedBitmap(
+            factory
+                .GetImage(SIZE { cx: side, cy: side }, SIIGBF_RESIZETOFIT)
+                .ok()?,
+        )
+    };
+    read_pixels(&bitmap).map(|image| centred_square(&image))
+}
+
+/// `image` in the middle of a transparent square as large as its longer side.
+fn centred_square(image: &IconImage) -> IconImage {
+    let side = image.width.max(image.height);
+    if image.width == image.height || image.bgra.len() != (image.width * image.height * 4) as usize
+    {
+        return image.clone();
+    }
+    let mut bgra = vec![0; (side * side * 4) as usize];
+    let (left, top) = ((side - image.width) / 2, (side - image.height) / 2);
+    let row = (image.width * 4) as usize;
+    for y in 0..image.height {
+        let from = (y * image.width * 4) as usize;
+        let to = (((top + y) * side + left) * 4) as usize;
+        bgra[to..to + row].copy_from_slice(&image.bgra[from..from + row]);
+    }
+    IconImage {
+        width: side,
+        height: side,
+        bgra,
+    }
+}
+
 /// The first icon in a program's resources at `size` pixels; `None` when the
 /// program has none, and the shell gives Windows' generic program icon.
 fn program_icon(path: &str, size: u32) -> Option<IconImage> {
@@ -461,6 +505,37 @@ fn read_bits(bitmap: &OwnedBitmap) -> Option<(u32, u32, Vec<u8>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wide_thumbnail_is_centred_on_a_transparent_square() {
+        // 4×2 opaque white: one transparent row above and one below.
+        let wide = IconImage {
+            width: 4,
+            height: 2,
+            bgra: vec![255; 4 * 2 * 4],
+        };
+        let square = centred_square(&wide);
+        assert_eq!((square.width, square.height), (4, 4));
+        let rows: Vec<bool> = square
+            .bgra
+            .chunks(4 * 4)
+            .map(|row| row.iter().all(|&byte| byte == 255))
+            .collect();
+        assert_eq!(rows, [false, true, true, false]);
+        assert!(square.bgra[..16].iter().all(|&byte| byte == 0));
+
+        let tall = IconImage {
+            width: 1,
+            height: 3,
+            bgra: vec![255; 3 * 4],
+        };
+        let square = centred_square(&tall);
+        assert_eq!((square.width, square.height), (3, 3));
+        for row in square.bgra.chunks(3 * 4) {
+            assert_eq!(row, [0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0]);
+        }
+        assert_eq!(centred_square(&square), square);
+    }
 
     #[test]
     fn the_unplated_logo_closest_to_the_size_is_chosen() {

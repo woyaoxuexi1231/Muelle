@@ -17,6 +17,7 @@ pub fn text(language: Language) -> &'static Text {
     match language {
         Language::Es => &ES,
         Language::Fr => &FR,
+        Language::De => &DE,
         Language::Pt => &PT,
         Language::Ru => &RU,
         Language::Zh => &ZH,
@@ -99,6 +100,30 @@ const ES: Text = Text {
     stale: "Datos anteriores",
     settings: "Ubicación y clima…",
     disable: "Desactivar clima",
+};
+const DE: Text = Text {
+    conditions: [
+        "Klar",
+        "Teilweise bewölkt",
+        "Bedeckt",
+        "Nebel",
+        "Nieselregen",
+        "Regen",
+        "Gefrierender Regen",
+        "Schnee",
+        "Schauer",
+        "Gewitter",
+        "Wetter nicht verfügbar",
+    ],
+    title: "Wetter",
+    loading: "Wetter wird abgerufen…",
+    location_needed: "Standort auswählen",
+    unavailable: "Wetter nicht verfügbar",
+    current_location: "Aktueller Standort",
+    saved_location: "Gespeicherter Standort",
+    stale: "Ältere Daten",
+    settings: "Standort und Wetter…",
+    disable: "Wetter deaktivieren",
 };
 const FR: Text = Text {
     conditions: [

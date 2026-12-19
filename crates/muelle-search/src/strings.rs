@@ -7,6 +7,7 @@ use muelle_shell::system::{UiLanguage, ui_language};
 
 mod ar;
 mod bn;
+mod de;
 mod en;
 mod es;
 mod fa;
@@ -139,6 +140,7 @@ pub fn for_language(language: Language) -> &'static Strings {
         Language::Es => UiLanguage::Spanish,
         Language::En => UiLanguage::English,
         Language::Fr => UiLanguage::French,
+        Language::De => UiLanguage::German,
         Language::Zh => UiLanguage::Chinese,
         Language::Hi => UiLanguage::Hindi,
         Language::Ar => UiLanguage::Arabic,
@@ -156,6 +158,7 @@ fn catalog(language: UiLanguage) -> &'static Strings {
         UiLanguage::Spanish => &es::STRINGS,
         UiLanguage::English => &en::STRINGS,
         UiLanguage::French => &fr::STRINGS,
+        UiLanguage::German => &de::STRINGS,
         UiLanguage::Chinese => &zh::STRINGS,
         UiLanguage::Hindi => &hi::STRINGS,
         UiLanguage::Arabic => &ar::STRINGS,
@@ -173,8 +176,8 @@ mod tests {
 
     #[test]
     fn every_language_is_complete_and_keeps_its_placeholders() {
-        use Language::{Ar, Bn, En, Es, Fa, Fr, Hi, Ko, Pt, Ru, Zh};
-        for language in [En, Es, Fr, Zh, Hi, Ar, Bn, Pt, Ru, Ko, Fa] {
+        use Language::{Ar, Bn, De, En, Es, Fa, Fr, Hi, Ko, Pt, Ru, Zh};
+        for language in [En, Es, Fr, De, Zh, Hi, Ar, Bn, Pt, Ru, Ko, Fa] {
             let s = for_language(language);
             for (text, placeholders) in [
                 (s.search_for, &["{text}"][..]),

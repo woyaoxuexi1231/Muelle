@@ -243,6 +243,8 @@ pub fn run() -> Result<()> {
     // SAFETY: The thread is already a single-threaded COM apartment (see
     // `main`); OLE adds drag and drop on top of it and is released at the end.
     unsafe { OleInitialize(None).context("inicio: inicializar OLE")? };
+    // Copies left on the shelf by a dock that did not quit cleanly.
+    crate::shelf::reset();
 
     unsafe {
         let instance = GetModuleHandleW(None)?;
@@ -591,6 +593,8 @@ pub fn run() -> Result<()> {
         })
     });
     APP.set(None);
+    // The shelf empties when the dock quits.
+    crate::shelf::clear();
     // SAFETY: Balances `OleInitialize` above, on the same thread.
     unsafe { OleUninitialize() };
     // Wait for taskbar takeover to finish before restoring it.

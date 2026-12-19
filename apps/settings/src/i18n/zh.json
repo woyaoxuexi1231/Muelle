@@ -157,6 +157,8 @@
   "menuBarClockDay": "星期和时间",
   "menuBarClockTime": "仅时间",
   "menuBarIslandAiNoticesHint": "当 Claude Code 完成任务或需要你回复时在菜单栏中提醒（仅当你处于其他应用时），并提供打开按钮。开启后会将 Muelle 的钩子添加到 Claude Code 的设置中（保留备份），关闭后会移除。",
+  "menuBarShelf": "文件架",
+  "menuBarShelfHint": "将文件拖放到岛上以保存副本，之后可将其拖入任何应用。每个文件最多 512 MB，总计最多 2 GB；退出 Muelle 时清空。",
   "musicVisualizer": "音乐可视化",
   "musicVisualizerHint": "随音乐节奏显示 4 条动态音波柱。",
   "menuBarLocalMusic": "始终显示本地音乐",

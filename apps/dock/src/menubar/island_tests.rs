@@ -153,6 +153,7 @@ fn each_bar_keeps_its_own_popup_clicks() {
         panel: (650, 1250),
         panel_bottom: 400,
         speaker: (0, 0),
+        shelf: (1206, 1260),
     };
     let monitor = HitZones {
         bar_top: 0,
@@ -162,6 +163,7 @@ fn each_bar_keeps_its_own_popup_clicks() {
         panel: (2600, 3100),
         panel_bottom: 330,
         speaker: (3600, 3620),
+        shelf: (0, 0),
     };
     set_hit_zones(1, Some(laptop));
     set_hit_zones(2, Some(monitor));
@@ -177,6 +179,10 @@ fn each_bar_keeps_its_own_popup_clicks() {
     assert!(hit_zones(2).passes(2000, 30));
     assert!(!hit_zones(2).passes(2800, 30));
     assert!(!hit_zones(1).passes(500, 30));
+    // The shelf's capsule beside the island keeps the popup; past it, no.
+    assert!(hit_zones(1).keeps(at(1230, 10)));
+    assert!(!hit_zones(1).keeps(at(1300, 10)));
+    assert!(!hit_zones(2).keeps(at(1230, 10)));
     set_hit_zones(2, None);
     assert!(!hit_zones(2).keeps(at(2800, 10)));
     set_hit_zones(1, None);
@@ -1672,6 +1678,7 @@ fn changing_ui_language_redraws_unchanged_menu_bar_content() -> Result<()> {
     for language in [
         Language::En,
         Language::Fr,
+        Language::De,
         Language::Zh,
         Language::Hi,
         Language::Ar,

@@ -5,6 +5,7 @@ export type Language =
   | "es"
   | "en"
   | "fr"
+  | "de"
   | "zh"
   | "hi"
   | "ar"
@@ -251,6 +252,8 @@ export interface Config {
   menuBarIslandDarkPopups?: boolean;
   /** Claude Code notices in the bar; off by default, installs its hooks. */
   menuBarIslandAiNotices?: boolean;
+  /** Files dropped on the island are kept as copies to drag elsewhere; on by default. */
+  menuBarShelf?: boolean;
   showIndicators: boolean;
   showRecents: boolean;
   /** A divider between pinned apps and running apps that are not pinned. */

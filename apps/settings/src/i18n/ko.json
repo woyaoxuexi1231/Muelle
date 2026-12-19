@@ -157,6 +157,8 @@
   "menuBarClockDay": "요일 및 시간",
   "menuBarClockTime": "시간만",
   "menuBarIslandAiNoticesHint": "Claude Code가 작업을 마치거나 응답이 필요할 때, 다른 앱을 사용 중인 경우에만 막대에 알리고 여는 버튼을 보여줍니다. 켜면 Muelle의 훅을 Claude Code 설정에 추가하고(백업 보관), 끄면 제거합니다.",
+  "menuBarShelf": "선반",
+  "menuBarShelfHint": "파일을 아일랜드에 놓으면 사본이 보관되고, 나중에 원하는 앱으로 끌어다 놓을 수 있습니다. 파일당 최대 512MB, 전체 2GB까지이며 Muelle를 종료하면 비워집니다.",
   "musicVisualizer": "음악 비주얼라이저",
   "musicVisualizerHint": "음악 리듬에 맞춰 움직이는 4개의 막대를 표시합니다.",
   "menuBarLocalMusic": "로컬 음악 항상 표시",
