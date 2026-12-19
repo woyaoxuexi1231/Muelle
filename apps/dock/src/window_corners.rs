@@ -222,9 +222,17 @@ impl WindowCorners {
                 frame.key = None;
             }
         }
+        // Visual stage reaches the dock panel's top edge (the same gap as the
+        // side gutters): the stage glass then sits directly above the dock with
+        // no raw-wallpaper strip between them. AppBar window clipping still
+        // uses the real work area above.
+        let visual_stage = RECT {
+            bottom: (stage.bottom + gap).min(monitor.screen.bottom),
+            ..stage
+        };
         let key = FrameKey {
             screen: monitor.screen,
-            stage,
+            stage: visual_stage,
             bar,
             radius,
         };
@@ -1082,13 +1090,11 @@ fn frost_tint(colour: [u8; 3], sheen: f32) -> u32 {
     (r << 16) | (g << 8) | b
 }
 
-/// Builds the translucent liquid-glass overlay painted by the plate window.
-/// It does NOT sample or copy the wallpaper: the window is uniformly
-/// translucent (see GLASS_WINDOW_ALPHA), so the real desktop wallpaper
-/// underneath shows through and follows wallpaper changes by itself. Painted
-/// pixels are the cool frost tint, diagonal sheen, fine grain, bright rim,
-/// inner glow and slight bottom shade. Opaque 0x00RRGGBB overlay colors;
-/// window corners are cut by the window region.
+/// Builds the translucent stage glass overlay. Same family as the dock bar's
+/// dark glass: a flat dark cool tint with only a thin specular rim (no sheen,
+/// glow, grain or bottom shade). The window is uniformly translucent (see
+/// GLASS_WINDOW_ALPHA) and does NOT sample the wallpaper: the real desktop
+/// wallpaper underneath shows through and follows wallpaper changes by itself.
 fn build_glass(key: &FrameKey) -> Vec<u32> {
     let stage = key.stage;
     let w = (stage.right - stage.left).max(0) as usize;
@@ -1096,22 +1102,16 @@ fn build_glass(key: &FrameKey) -> Vec<u32> {
     let radius = key.radius as f32;
     let (fw, fh) = (w as f32, h as f32);
     let mut pixels = vec![0u32; w * h];
+    // Match the dock bar's dark Liquid Glass tint.
+    let (br, bg, bb) = (20.0f32, 26.0f32, 36.0f32);
     for y in 0..h {
         let py = y as f32 + 0.5;
         for x in 0..w {
             let px = x as f32 + 0.5;
-            let sheen = (1.0 - (px / fw) * 0.85 - (py / fh) * 0.65).max(0.0).powi(2) * 20.0;
-            let hash = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77);
-            let grain = (((hash >> 27) & 7) as i32 - 4) as f32;
-            // Cool white frost tint of the glass itself.
-            let br = (202.0 + sheen + grain).clamp(0.0, 255.0);
-            let bg = (211.0 + sheen + grain).clamp(0.0, 255.0);
-            let bb = (228.0 + sheen + grain).clamp(0.0, 255.0);
             let edge_distance = x.min(w - 1 - x).min(y.min(h - 1 - y));
             let (mut r, mut g, mut b) = (br, bg, bb);
-            if edge_distance < 22 {
-                // Edge and corner pixels: rounded-rect SDF, bright rim light,
-                // soft inner glow and a slight bottom shade.
+            if edge_distance < 4 {
+                // Thin rounded-rect specular rim, brighter toward the top.
                 let qx = (px - fw / 2.0).abs() - (fw / 2.0 - radius);
                 let qy = (py - fh / 2.0).abs() - (fh / 2.0 - radius);
                 let sdf = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt()
@@ -1121,13 +1121,11 @@ fn build_glass(key: &FrameKey) -> Vec<u32> {
                 let coverage = (depth + 0.5).clamp(0.0, 1.0);
                 let top_weight = (1.0 - py / fh).clamp(0.0, 1.0);
                 let inner = depth.max(0.0);
-                let rim = (1.0 - inner / 2.0).clamp(0.0, 1.0) * (70.0 + 130.0 * top_weight);
-                let glow = (1.0 - (inner / 18.0).min(1.0)).powi(2) * (20.0 + 24.0 * top_weight);
-                let highlight = ((rim + glow) / 255.0).clamp(0.0, 1.0) * coverage;
-                let shade = 1.0 - 0.10 * ((py - (fh - 30.0)) / 30.0).clamp(0.0, 1.0);
-                r = (255.0 * highlight + br * shade * (1.0 - highlight)).clamp(0.0, 255.0);
-                g = (255.0 * highlight + bg * shade * (1.0 - highlight)).clamp(0.0, 255.0);
-                b = (255.0 * highlight + bb * shade * (1.0 - highlight)).clamp(0.0, 255.0);
+                let rim = (1.0 - inner / 1.5).clamp(0.0, 1.0) * (0.32 + 0.42 * top_weight);
+                let highlight = rim * coverage;
+                r = 255.0 * highlight + br * (1.0 - highlight);
+                g = 255.0 * highlight + bg * (1.0 - highlight);
+                b = 255.0 * highlight + bb * (1.0 - highlight);
             }
             pixels[y * w + x] = ((r as u32) << 16) | ((g as u32) << 8) | (b as u32);
         }
