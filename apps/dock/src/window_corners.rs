@@ -601,7 +601,7 @@ fn menubar_rect(screen: RECT, gap: i32, scale: f32) -> RECT {
             }
         }
     }
-    let height = (28.0 * scale).round() as i32;
+    let height = (crate::stage::SHELL_RADIUS_LOGICAL * 2.0 * scale).round() as i32;
     RECT {
         left: screen.left + gap,
         top: screen.top + gap,

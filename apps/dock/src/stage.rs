@@ -29,8 +29,13 @@ use muelle_shell::appbar::{AppBar, Edge};
 /// pixels at 96 DPI (8 DIP = 12 px at 150%).
 pub const GAP_LOGICAL: f32 = 8.0;
 
+/// Shared corner radius of the three floating panels (menu bar, stage, dock),
+/// in logical pixels at 96 DPI. The dock computes its glass radius from this
+/// same value so all three read as one family.
+pub const SHELL_RADIUS_LOGICAL: f32 = 24.0;
+
 /// The stage's corner radius, in logical pixels at 96 DPI.
-pub const STAGE_RADIUS_LOGICAL: f32 = 20.0;
+pub const STAGE_RADIUS_LOGICAL: f32 = SHELL_RADIUS_LOGICAL;
 
 const EDGE_CLASS: windows::core::PCWSTR = w!("MuelleStageEdge");
 

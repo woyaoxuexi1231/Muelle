@@ -89,8 +89,9 @@ use island::IslandGeometry;
 use paint::{rgba, usage_row_height};
 pub use status_menu::StatusMenu;
 
-// Logical pixels.
-const HEIGHT: f32 = 28.0;
+// Logical pixels. Twice the shared panel radius so the bar ends are the
+// same quarter-circle as the dock and the stage.
+const HEIGHT: f32 = crate::stage::SHELL_RADIUS_LOGICAL * 2.0;
 const SIDE_MARGIN: f32 = 14.0;
 const ITEM_GAP: f32 = 16.0;
 /// Left margin and spacing for the system-menu icon before the app's name,
