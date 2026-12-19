@@ -605,27 +605,6 @@ fn place(window: HWND, origin: Origin) -> windows::core::Result<()> {
 }
 
 fn place_start(window: HWND, anchor: StartAnchor) -> windows::core::Result<()> {
-    // Start's full-screen host carries transparent margins around the visible
-    // menu card on current Windows 11 builds. Measure the card inside the host
-    // and shift the host so the *visible* bottom sits a small 10 DIP gap above
-    // the dock anchor instead of leaving a large empty band.
-    let mut rect = RECT::default();
-    if anchor.side == Side::Above && unsafe { GetWindowRect(window, &mut rect) }.is_ok() {
-        let size = (rect.right - rect.left, rect.bottom - rect.top);
-        if let Some(content) = visible_content(window, size) {
-            let bottom_margin = size.1 - (content.top + content.height);
-            let gap = crate::system::monitor_at(windows::Win32::Foundation::POINT {
-                x: anchor.x,
-                y: anchor.y,
-            })
-            .map_or(15, |monitor| (10.0 * monitor.scale).round() as i32);
-            let target = StartAnchor {
-                y: anchor.y - gap + bottom_margin,
-                ..anchor
-            };
-            return move_start(window, target);
-        }
-    }
     move_start(window, anchor)
 }
 
@@ -650,21 +629,9 @@ fn start_position(
     let (width, height) = size;
     let x = to.left + (to.right - to.left - width) / 2;
     let default_foot = to.bottom - (primary.bottom - (home.1 + height));
-    // A bottom dock's anchor is a real content edge. Keep the historical rule
-    // when the anchor is at or above Windows' default foot; also honour a
-    // bottom-dock anchor modestly below the default (the hidden taskbar leaves
-    // a larger gap than the floating dock), while a screen-edge "no dock"
-    // anchor keeps the default foot.
     let foot = match anchor.side {
-        Side::Above if anchor.y <= default_foot => anchor.y,
-        Side::Above
-            if anchor.y >= default_foot.saturating_add(24)
-                && anchor.y <= default_foot.saturating_add(96)
-                && anchor.y <= to.bottom.saturating_sub(24) =>
-        {
-            anchor.y
-        }
-        Side::Above | Side::Left | Side::Right => default_foot,
+        Side::Above => default_foot.min(anchor.y),
+        Side::Left | Side::Right => default_foot,
     };
     let mut y = foot - height;
     if let Some(top_limit) = min_top {

@@ -785,33 +785,16 @@ impl Stage {
     }
 
     /// Where Start opens for the Start icon at `rect` (dock coordinates):
-    /// just off the resting dock capsule, not off the magnified icon, so the
-    /// menu sits right above the dock's glass rim (magnification must not
-    /// push it away).
+    /// just off it, away from the screen edge.
     fn start_anchor(&self, rect: Rect) -> launcher::StartAnchor {
-        let r = self.frame.rect(rect);
-        let (middle_x, middle_y) = (
-            (r.x + r.width / 2.0).round() as i32,
-            (r.y + r.height / 2.0).round() as i32,
-        );
-        // The resting frame's top edge already sits a few DIP outside the
-        // visible glass rim; no extra margin or the menu floats away again.
-        let margin = 0;
-        match self.frame.edge {
-            DockEdge::Bottom => launcher::StartAnchor {
-                x: middle_x,
-                y: self.frame.origin.1.round() as i32 - margin,
-                side: launcher::Side::Above,
-            },
-            DockEdge::Left => launcher::StartAnchor {
-                x: (self.frame.origin.0 + self.frame.thickness).round() as i32 + margin,
-                y: middle_y,
-                side: launcher::Side::Right,
-            },
-            DockEdge::Right => launcher::StartAnchor {
-                x: self.frame.origin.0.round() as i32 - margin,
-                y: middle_y,
-                side: launcher::Side::Left,
+        let point = self.beside(rect, (self.gap / 2.0).round() as i32);
+        launcher::StartAnchor {
+            x: point.x,
+            y: point.y,
+            side: match self.frame.edge {
+                DockEdge::Bottom => launcher::Side::Above,
+                DockEdge::Left => launcher::Side::Right,
+                DockEdge::Right => launcher::Side::Left,
             },
         }
     }
