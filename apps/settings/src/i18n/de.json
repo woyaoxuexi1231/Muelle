@@ -157,6 +157,8 @@
   "menuBarClockDay": "Tag und Uhrzeit",
   "menuBarClockTime": "Nur Uhrzeit",
   "menuBarIslandAiNoticesHint": "Zeigt in der Leiste an, wenn Claude Code fertig ist oder eine Antwort benötigt, während du eine andere App verwendest, mit einer Schaltfläche zum Öffnen. Beim Aktivieren werden Muelle-Hooks zu den Claude-Code-Einstellungen hinzugefügt (eine Sicherung bleibt erhalten), beim Deaktivieren werden sie entfernt.",
+  "menuBarShelf": "Ablage",
+  "menuBarShelfHint": "Lege Dateien auf der Insel ab, um eine Kopie zu behalten, und ziehe sie dann in eine beliebige App. Bis zu 512 MB pro Datei und 2 GB insgesamt; wird beim Beenden von Muelle geleert.",
   "musicVisualizer": "Musikvisualisierung",
   "musicVisualizerHint": "Zeigt vier animierte Balken, die sich zur Musik bewegen.",
   "menuBarLocalMusic": "Medien-Island immer anzeigen",
