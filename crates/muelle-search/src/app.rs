@@ -302,10 +302,14 @@ pub fn run(dock_id: u32) -> Result<()> {
         // Only one search process at a time. A restarted dock may start the
         // new one before the old one has noticed, so wait for it briefly.
         let mutex = CreateMutexW(None, false, w!("Local\\Muelle.Search"))?;
-        let owned = WaitForSingleObject(mutex, 10_000);
-        if owned.0 != 0 && owned.0 != 0x80 {
+        let owned = WaitForSingleObject(mutex, 2_000);
+        if owned.0 != 0 && owned.0 != 0x80 && muelle_shell::search_link::is_running() {
             return Ok(());
         }
+        // A previous worker can remain as a zombie without any window (for
+        // example while Windows is tearing its process down) and keep the
+        // named mutex forever. If no live search window answers, start anyway
+        // so Start/Launchpad and Win+S keep working instead of silently dying.
         let dock = OpenProcess(PROCESS_SYNCHRONIZE, false, dock_id)?;
 
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
