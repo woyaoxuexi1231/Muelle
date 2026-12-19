@@ -10,7 +10,10 @@ use windows::{
             HidD_GetAttributes, HidD_GetFeature, HidD_GetPreparsedData, HidD_SetFeature,
             HidP_GetButtonCaps, HidP_GetCaps, HidP_GetValueCaps, HidP_Output, PHIDP_PREPARSED_DATA,
         },
-        Foundation::{ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_OBJECT_0},
+        Foundation::{
+            ERROR_ACCESS_DENIED, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE,
+            WAIT_OBJECT_0,
+        },
         Storage::FileSystem::{
             CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
             ReadFile, WriteFile,
@@ -352,11 +355,19 @@ struct FeatureHid {
     until: Instant,
 }
 
+/// Windows opens Generic Desktop Mouse (`0x01:0x02`) and Keyboard (`0x01:0x06`)
+/// collections exclusively for read/write, rejecting `GENERIC_READ | GENERIC_WRITE`
+/// with `ERROR_ACCESS_DENIED`. Feature report IOCTLs (`HidD_GetFeature` /
+/// `HidD_SetFeature`) use `FILE_ANY_ACCESS` and succeed on a zero-access handle.
+const fn is_windows_exclusive_hid(page: u16, usage: u16) -> bool {
+    page == 0x0001 && matches!(usage, 0x0002 | 0x0006)
+}
+
 impl FeatureHid {
     fn open(path: &str, profile: Profile, until: Instant) -> Result<Self> {
         let path_w = HSTRING::from(path);
         // SAFETY: Metadata-only handle validates USB identity and feature-report
-        // descriptor length before opening shared read/write access.
+        // descriptor length before issuing any feature report IOCTLs.
         unsafe {
             let metadata = Owned::new(CreateFileW(
                 &path_w,
@@ -397,15 +408,23 @@ impl FeatureHid {
                 ),
                 "unsupported HID feature collection"
             );
-            let handle = Owned::new(CreateFileW(
-                &path_w,
-                GENERIC_READ.0 | GENERIC_WRITE.0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                None,
-                OPEN_EXISTING,
-                FILE_FLAG_OVERLAPPED,
-                None,
-            )?);
+            let handle = if is_windows_exclusive_hid(caps.UsagePage, caps.Usage) {
+                metadata
+            } else {
+                match CreateFileW(
+                    &path_w,
+                    GENERIC_READ.0 | GENERIC_WRITE.0,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    None,
+                    OPEN_EXISTING,
+                    FILE_FLAG_OVERLAPPED,
+                    None,
+                ) {
+                    Ok(handle) => Owned::new(handle),
+                    Err(error) if error.code() == ERROR_ACCESS_DENIED.to_hresult() => metadata,
+                    Err(error) => return Err(error.into()),
+                }
+            };
             Ok(Self {
                 handle,
                 page: caps.UsagePage,
@@ -423,7 +442,11 @@ impl FeatureWire for FeatureHid {
         // inside the disposable, job-bounded query child process.
         let ok =
             unsafe { HidD_SetFeature(*self.handle, report.as_ptr().cast(), report.len() as u32) };
-        ensure!(ok, "HID SetFeature failed");
+        ensure!(
+            ok,
+            "HID SetFeature failed: {}",
+            std::io::Error::last_os_error()
+        );
         Ok(())
     }
 
@@ -442,7 +465,11 @@ impl FeatureWire for FeatureHid {
                 buffer.len() as u32,
             )
         };
-        ensure!(ok, "HID GetFeature failed");
+        ensure!(
+            ok,
+            "HID GetFeature failed: {}",
+            std::io::Error::last_os_error()
+        );
         Ok(buffer)
     }
 
@@ -802,5 +829,15 @@ mod tests {
             assert_eq!(observed, request);
         }
         Ok(())
+    }
+
+    #[test]
+    fn windows_exclusive_hid_matches_only_mouse_and_keyboard_collections() {
+        assert!(is_windows_exclusive_hid(0x0001, 0x0002));
+        assert!(is_windows_exclusive_hid(0x0001, 0x0006));
+        assert!(!is_windows_exclusive_hid(0x0001, 0x0001));
+        assert!(!is_windows_exclusive_hid(0x000c, 0x0001));
+        assert!(!is_windows_exclusive_hid(0xffff, 0x0002));
+        assert!(!is_windows_exclusive_hid(0xff00, 0x0002));
     }
 }

@@ -222,6 +222,8 @@
   "jumpLists": "Jump lists",
   "jumpListsHint": "Right-click for recent files, pinned items and tasks.",
   "bounceOnOpen": "Animate opening apps",
+  "dockShimmer": "Dock shimmer",
+  "dockShimmerHint": "Adds a soft moving highlight across the Dock's glass.",
   "weatherTemperatureUnit": "Temperature",
   "weatherCompact": "Compact",
   "weatherCompactHint": "Only the temperature and the sky, in a shorter card.",

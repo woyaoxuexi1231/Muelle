@@ -1,4 +1,5 @@
 mod flyouts;
+mod overflow;
 mod panels;
 pub use panels::{Origin, Side, StartAnchor, follow_panel};
 
@@ -25,9 +26,10 @@ use windows::{
         UI::{
             HiDpi::GetDpiForWindow,
             Input::KeyboardAndMouse::{
-                INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
-                SendInput, VIRTUAL_KEY, VK_A, VK_B, VK_D, VK_ESCAPE, VK_LCONTROL, VK_LMENU,
-                VK_LWIN, VK_N, VK_S, VK_SPACE, VK_TAB, VK_V, VK_W,
+                INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+                KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_A, VK_B, VK_D,
+                VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LWIN, VK_N, VK_RWIN, VK_S, VK_SPACE, VK_TAB,
+                VK_V, VK_W,
             },
             Shell::{
                 Common::ITEMIDLIST, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
@@ -287,6 +289,18 @@ const fn should_leave_elevated_foreground(self_elevated: bool, foreground_elevat
     !self_elevated && foreground_elevated
 }
 
+const fn key_flags(vk: VIRTUAL_KEY, keyup: bool) -> KEYBD_EVENT_FLAGS {
+    let mut flags = if keyup {
+        KEYEVENTF_KEYUP
+    } else {
+        KEYBD_EVENT_FLAGS(0)
+    };
+    if vk.0 == VK_LWIN.0 || vk.0 == VK_RWIN.0 {
+        flags.0 |= KEYEVENTF_EXTENDEDKEY.0;
+    }
+    flags
+}
+
 /// Sends `keys` down in order and releases them in reverse order to whichever
 /// window currently holds keyboard focus, without changing focus.
 ///
@@ -296,20 +310,20 @@ const fn should_leave_elevated_foreground(self_elevated: bool, foreground_elevat
 /// whenever Explorer runs elevated (built-in Administrator, UAC off, LTSC;
 /// issue #228).
 fn send_keys(keys: &[VIRTUAL_KEY]) {
-    let key = |vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| INPUT {
+    let key = |vk: VIRTUAL_KEY, keyup: bool| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: vk,
-                dwFlags: flags,
+                dwFlags: key_flags(vk, keyup),
                 ..Default::default()
             },
         },
     };
     let inputs: Vec<INPUT> = keys
         .iter()
-        .map(|&vk| key(vk, KEYBD_EVENT_FLAGS(0)))
-        .chain(keys.iter().rev().map(|&vk| key(vk, KEYEVENTF_KEYUP)))
+        .map(|&vk| key(vk, false))
+        .chain(keys.iter().rev().map(|&vk| key(vk, true)))
         .collect();
     // SAFETY: The array lives for the duration of the call.
     unsafe {
@@ -573,9 +587,7 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
         // The press itself already dismissed it.
         return;
     }
-    // Win+B gives the hidden taskbar the focus on purpose: the dock must
-    // leave it there until Space has opened the flyout.
-    // Publish the new anchor before Win+B can generate show/location events.
+    // Publish the new anchor before opening can generate show/location events.
     let generation = OPENING_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
     HELD_FLYOUT.store(0, Ordering::Relaxed);
     clear_overflow_origin();
@@ -583,55 +595,83 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
     CLOSING_FLYOUT.store(false, Ordering::Relaxed);
     FLYOUT_FOCUSED.store(false, Ordering::Relaxed);
     OPENING_HIDDEN_ICONS.store(true, Ordering::Release);
-    tap(&[VK_LWIN, VK_B]);
-    let pressed = Instant::now();
-    // The rest waits on its own short-lived thread so the dock never sleeps.
+    // The rest runs on its own short-lived thread so the dock never blocks on
+    // UIA or sleeps on the UI thread.
     std::thread::spawn(move || {
         let is_current = || OPENING_GENERATION.load(Ordering::Acquire) == generation;
-        // Space goes only to the taskbar: in any other window it would press
-        // whatever has the focus there.
-        let taskbar = loop {
+        let uia = overflow::UiaSession::new();
+        // Prefer invoking the taskbar chevron directly via UI Automation: no
+        // simulated Win+B / Space keys, so a cold Windows 11 XAML taskbar whose
+        // initial focus is StartButton can never open the Start menu (#273).
+        let invoked_via_uia = uia
+            .as_ref()
+            .is_some_and(overflow::UiaSession::invoke_chevron);
+        let space_sent = if invoked_via_uia {
+            Instant::now()
+        } else {
             if !is_current() {
                 return;
             }
-            // SAFETY: Read-only lookup of the foreground window.
-            let front = unsafe { GetForegroundWindow() };
-            if crate::taskbar::is_taskbar(front) {
-                break front;
-            }
-            if pressed.elapsed() >= HIDDEN_ICONS_FOCUS_WAIT {
-                if is_current() {
-                    OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
+            // Fallback when UIA cannot find the chevron: Win+B + Space,
+            // guarded so Space is never sent while StartButton holds focus.
+            tap(&[VK_LWIN, VK_B]);
+            let pressed = Instant::now();
+            let taskbar = loop {
+                if !is_current() {
+                    return;
                 }
-                return;
+                // SAFETY: Read-only lookup of the foreground window.
+                let front = unsafe { GetForegroundWindow() };
+                if crate::taskbar::is_taskbar(front) {
+                    break front;
+                }
+                if pressed.elapsed() >= HIDDEN_ICONS_FOCUS_WAIT {
+                    if is_current() {
+                        OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
+                    }
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            // Let the taskbar thread finish processing Win+B's focus transition.
+            // SAFETY: Bounded ping on a live window handle; no pointers cross processes.
+            unsafe {
+                let _ = SendMessageTimeoutW(
+                    taskbar,
+                    WM_NULL,
+                    WPARAM(0),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG,
+                    100,
+                    None,
+                );
             }
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(HIDDEN_ICONS_SETTLE.saturating_sub(pressed.elapsed()));
+            loop {
+                if !is_current() {
+                    return;
+                }
+                let focus = uia.as_ref().map_or(
+                    overflow::FocusCheck::Unknown,
+                    overflow::UiaSession::focus_check,
+                );
+                if focus != overflow::FocusCheck::UnsafeTaskbarControl {
+                    break;
+                }
+                if pressed.elapsed() >= HIDDEN_ICONS_FOCUS_WAIT {
+                    if is_current() {
+                        OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
+                    }
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            // Send Space directly to the focused taskbar without stealing focus to
+            // the dock (which would break elevated Explorer / LTSC / UAC-off).
+            send_keys(&[VK_SPACE]);
+            Instant::now()
         };
-        // Let the taskbar thread finish processing Win+B's focus transition
-        // without waiting a fixed quarter-second when Explorer already answered.
-        // SAFETY: Bounded ping on a live window handle; no pointers cross processes.
-        unsafe {
-            let _ = SendMessageTimeoutW(
-                taskbar,
-                WM_NULL,
-                WPARAM(0),
-                LPARAM(0),
-                SMTO_ABORTIFHUNG,
-                100,
-                None,
-            );
-        }
-        std::thread::sleep(HIDDEN_ICONS_SETTLE.saturating_sub(pressed.elapsed()));
-        if !is_current() {
-            return;
-        }
-        // The show event identifies the actual instance. A retained, hidden
-        // panel from another display must not take ownership of the veil.
-        // Send Space directly to the focused taskbar without stealing focus to
-        // the dock (which would break elevated Explorer / LTSC / UAC-off).
-        send_keys(&[VK_SPACE]);
-        let space_sent = Instant::now();
-        let mut retried_space = false;
+        let mut retried_space = invoked_via_uia;
         let (veil_duration, fade_duration) =
             hidden_icons_timings(crate::system::animations_enabled());
         let until = Instant::now() + HIDDEN_ICONS_HOLD;
@@ -662,7 +702,11 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
                 CLOSING_FLYOUT.load(Ordering::Relaxed),
                 space_sent.elapsed(),
                 // SAFETY: Read-only foreground check so Space never reaches another app.
-                crate::taskbar::is_taskbar(unsafe { GetForegroundWindow() }),
+                crate::taskbar::is_taskbar(unsafe { GetForegroundWindow() })
+                    && uia.as_ref().map_or(
+                        overflow::FocusCheck::Unknown,
+                        overflow::UiaSession::focus_check,
+                    ) != overflow::FocusCheck::UnsafeTaskbarControl,
             ) {
                 retried_space = true;
                 send_keys(&[VK_SPACE]);
@@ -2487,5 +2531,17 @@ mod tests {
             tooltip_action(low_tooltip, tall_flyout, screen, 6),
             TooltipAction::Hide
         );
+    }
+
+    #[test]
+    fn windows_key_strokes_carry_extended_key_flag() {
+        assert_eq!(key_flags(VK_LWIN, false), KEYEVENTF_EXTENDEDKEY);
+        assert_eq!(
+            key_flags(VK_LWIN, true),
+            KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY
+        );
+        assert_eq!(key_flags(VK_RWIN, false), KEYEVENTF_EXTENDEDKEY);
+        assert_eq!(key_flags(VK_B, false), KEYBD_EVENT_FLAGS(0));
+        assert_eq!(key_flags(VK_SPACE, true), KEYEVENTF_KEYUP);
     }
 }

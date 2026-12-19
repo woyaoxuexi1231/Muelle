@@ -1312,6 +1312,10 @@ pub(super) unsafe extern "system" fn wndproc(
             });
             unsafe { PostQuitMessage(0) };
         }
+        // A program waits in `ShowWindow` until this returns (`minimize_hook`).
+        _ if msg == crate::minimize_hook::message() => {
+            with_app("genio", |app| app.on_pre_minimize(w.0 as isize));
+        }
         _ if SHELL_HOOK.get() == Some(&msg) => match w.0 {
             // Changing the foreground window does not change the app list; it
             // can only enter or exit full-screen mode.

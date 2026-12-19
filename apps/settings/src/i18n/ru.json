@@ -222,6 +222,8 @@
   "jumpLists": "Джамп-листы",
   "jumpListsHint": "Недавние файлы, закреплённое и действия по правому клику.",
   "bounceOnOpen": "Анимировать открытие приложений",
+  "dockShimmer": "Блеск Dock",
+  "dockShimmerHint": "Добавляет мягкий движущийся блик по стеклу Dock.",
   "weatherTemperatureUnit": "Температура",
   "weatherCompact": "Компактно",
   "weatherCompactHint": "Только температура и небо, в более короткой карточке.",

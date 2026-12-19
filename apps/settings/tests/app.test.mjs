@@ -33,7 +33,7 @@ const base = {
   showTrash: true, pinExplorer: true,
   showDownloads: true,
   showOtherWorkspaces: false,
-  menuBarIslandStyle: "notch", menuBarIslandDarkPopups: true, checkUpdates: false, appearance: "auto",
+  menuBarIslandStyle: "notch", menuBarIslandDarkPopups: true, dockShimmer: true, checkUpdates: false, appearance: "auto",
   pinned: [], recent: [], shortcutsFolder: null,
   search: {
     enabled: true, hotkey: "Win+S", monitor: "mouse", keepQuery: true, closeOnBlur: true,
@@ -124,6 +124,8 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
           case "pick_clock_target": clockPicks.push({ ...args }); return galleryNative.clockTarget ?? null;
           case "default_config": return { ...base, autoHide: false, smartHide: true };
           case "set_config": calls.push({ ...args.patch }); mascotPreviews.push(args.previewMascot ?? false); return save(args.patch);
+          case "search_status": return { running: true, hotkey: loaded.search.hotkey, dictionary: true };
+          case "suspend_search_hotkey": galleryNative.suspends?.push(args.suspend); return;
           default: throw new Error(`Unexpected native call: ${command}`);
         }
       }
@@ -137,7 +139,7 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
     const module = { exports: {} };
     modules.set(filename, module);
     compiled.get(filename)((id) => {
-      if (id === "react" && (filename === path.join(source, "App.tsx") || gallery && filename === path.join(source, "WallpaperGallery.tsx") || weather && filename === path.join(source, "WeatherSettings.tsx"))) return hooks;
+      if (id === "react" && (filename === path.join(source, "App.tsx") || gallery && filename === path.join(source, "WallpaperGallery.tsx") || weather && filename === path.join(source, "WeatherSettings.tsx") || section === "searchSection" && filename === path.join(source, "SearchSection.tsx"))) return hooks;
       if (id in mocks) return mocks[id];
       if (!id.startsWith(".")) return require(id);
       const resolved = path.resolve(path.dirname(filename), id);
@@ -148,10 +150,18 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
   const { App } = load(path.join(source, "App.tsx"));
   const { WallpaperGallery } = load(path.join(source, "WallpaperGallery.tsx"));
   const { WeatherSettings } = load(path.join(source, "WeatherSettings.tsx"));
+  const { SearchSection } = load(path.join(source, "SearchSection.tsx"));
   function render() {
     stateIndex = refIndex = 0; effects.length = 0;
     return gallery ? WallpaperGallery({ texts: texts[loaded.language], onApplied: (preview) => wallpaperPreviews.push(preview) })
-      : weather ? WeatherSettings({ config: loaded, texts: texts[loaded.language], onChange: (patch) => { Object.assign(loaded, patch); calls.push(patch); } }) : App();
+      : weather ? WeatherSettings({ config: loaded, texts: texts[loaded.language], onChange: (patch) => { Object.assign(loaded, patch); calls.push(patch); } })
+      : section === "searchSection" ? SearchSection({
+          t: texts[loaded.language],
+          search: loaded.search,
+          onChange: (patch) => { loaded.search = { ...loaded.search, ...patch }; calls.push(patch); },
+          flush: async () => true,
+        })
+      : App();
   }
   function find(predicate) { const node = [...elements(render())].find(predicate); assert.ok(node); return node; }
   return {
@@ -159,6 +169,7 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
     external(patch) { Object.assign(loaded, patch); },
     async focus() { listeners.get("focus")?.(); await settle(); },
     async weatherTarget() { settingsTarget = "weather"; nativeEvents.get("settings-navigation")?.(); await settle(); },
+    async emitNative(event, payload) { nativeEvents.get(event)?.({ payload }); await settle(); },
     async mount() { render(); const cleanup = effects.map((effect) => effect()); await settle(); return () => cleanup.forEach((fn) => fn?.()); },
     change(label, value) { find((node) => node.props.label === label && typeof node.props.onChange === "function").props.onChange(value); },
     button(text) { find((node) => node.type === "button" && node.props.children === text).props.onClick(); },
@@ -1140,6 +1151,20 @@ test("window previews default to multiple windows and preserve a saved choice", 
   finally { unmountSaved(); }
 });
 
+test("dock shimmer can be disabled without changing other dock choices", async () => {
+  const view = fixture("dock", { dockShimmer: true });
+  const unmount = await view.mount();
+  try {
+    const shimmer = [...elements(view.body())].find((node) =>
+      node.props.label === texts.en.dockShimmer && "checked" in node.props);
+    assert.equal(shimmer.props.checked, true);
+    view.change(texts.en.dockShimmer, false);
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls, [{ dockShimmer: false }]);
+  } finally { unmount(); }
+});
+
 test("dock choices save only the selected preferences and preserve icon size", async () => {
   const view = fixture("dock", { autoHide: true, iconSize: 64 });
   const unmount = await view.mount();
@@ -1392,6 +1417,47 @@ test("a recorded shortcut needs Ctrl, Alt or Win and a nameable key", () => {
   assert.deepEqual(keywordFrom(" YT ", "https://a.com/{query}"), { word: "yt", url: "https://a.com/{query}" });
   assert.equal(keywordFrom("run", "C:\\x.exe {query}"), null);
   assert.equal(keywordFrom("in:", "https://a.com/{query}"), null);
+});
+
+test("native WebView2 accelerator events record Alt+Space, reject invalid keys, and swallow trailing Space release", async () => {
+  const suspends = [];
+  const view = fixture("searchSection", { search: { ...base.search, hotkey: "Ctrl+K" } }, undefined, { suspends });
+  const cleanup = await view.mount();
+  const shortcutButton = () => [...elements(view.render())].find(
+    (node) => node.type === "button" && typeof node.props["aria-label"] === "string" && node.props["aria-label"].startsWith(`${texts.en.searchShortcut}:`),
+  );
+  try {
+    // Native accelerator events are ignored when not recording.
+    await view.emitNative("search-shortcut-recorded", { kind: "shortcut", shortcut: "Alt+Space" });
+    assert.deepEqual(view.calls, []);
+
+    // Start recording and test rejected, then Alt+Space capture.
+    shortcutButton().props.onClick();
+    await settle();
+    assert.deepEqual(suspends, [true]);
+
+    await view.emitNative("search-shortcut-recorded", { kind: "rejected" });
+    assert.deepEqual(view.calls, []);
+
+    await view.emitNative("search-shortcut-recorded", { kind: "shortcut", shortcut: "Alt+Space" });
+    assert.deepEqual(view.calls, [{ hotkey: "Alt+Space" }]);
+    assert.deepEqual(suspends, [true, false]);
+
+    // Releasing Alt before Space must still swallow the Space keyup so the button does not re-record.
+    let altPrevented = false;
+    let spacePrevented = false;
+    shortcutButton().props.onKeyUp({ key: "Alt", preventDefault() { altPrevented = true; } });
+    shortcutButton().props.onKeyUp({ key: " ", preventDefault() { spacePrevented = true; } });
+    assert.equal(altPrevented, true);
+    assert.equal(spacePrevented, true);
+
+    // Pressing Escape via native accelerator cancels recording without saving.
+    shortcutButton().props.onClick();
+    await settle();
+    await view.emitNative("search-shortcut-recorded", { kind: "cancel" });
+    assert.deepEqual(view.calls, [{ hotkey: "Alt+Space" }]);
+    assert.deepEqual(suspends, [true, false, true, false]);
+  } finally { cleanup(); }
 });
 
 test("weather navigation reaches its controls in new and already open Settings without enabling a disabled preference", async () => {

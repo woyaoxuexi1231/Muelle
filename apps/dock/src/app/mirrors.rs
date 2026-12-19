@@ -573,10 +573,12 @@ impl App {
     /// old state until its next frame.
     pub(super) fn sync_dock_shimmer(&mut self) -> Result<()> {
         if let Some(stage) = &self.stage {
+            stage.scene.set_shimmer_enabled(self.config.dock_shimmer);
             stage.scene.set_shimmer_visible(self.dock_on_screen())?;
         }
         for mirror in &self.dock_mirrors {
             if let Some(stage) = &mirror.stage {
+                stage.scene.set_shimmer_enabled(self.config.dock_shimmer);
                 stage.scene.set_shimmer_visible(mirror.on_screen())?;
             }
         }

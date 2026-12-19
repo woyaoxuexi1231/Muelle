@@ -222,6 +222,8 @@
   "jumpLists": "Listas de saltos",
   "jumpListsHint": "Clic derecho: archivos recientes, anclados y tareas.",
   "bounceOnOpen": "Animar al abrir apps",
+  "dockShimmer": "Brillo del Dock",
+  "dockShimmerHint": "Añade un reflejo suave que se desplaza por el vidrio del Dock.",
   "weatherTemperatureUnit": "Temperatura",
   "weatherCompact": "Compacto",
   "weatherCompactHint": "Solo la temperatura y el cielo, en una tarjeta más corta.",

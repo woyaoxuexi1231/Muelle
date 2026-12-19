@@ -341,6 +341,26 @@ impl App {
         })
     }
 
+    /// A window is about to minimize and still on screen (`minimize_hook`):
+    /// its program waits while this puts up the stand-in and lets it reach
+    /// the screen, so the window is never missing from it. The rest waits
+    /// for the minimize itself (`on_minimize_start`), which can still be
+    /// called off.
+    pub(super) fn on_pre_minimize(&mut self, hwnd: isize) -> Result<()> {
+        if self.minimized.contains(&hwnd) || !self.windows.iter().any(|window| window.hwnd == hwnd)
+        {
+            return Ok(());
+        }
+        self.show_stand_ins(&[hwnd]);
+        if self.flights.iter().any(|flight| flight.hwnd == hwnd) {
+            // SAFETY: Waits for the next composition; returns at once on error.
+            unsafe {
+                let _ = windows::Win32::Graphics::Dwm::DwmFlush();
+            }
+        }
+        Ok(())
+    }
+
     /// A window starts minimizing: put it in the dock right away and fly it there.
     pub(super) fn on_minimize_start(&mut self, hwnd: isize) -> Result<()> {
         if self.minimized.contains(&hwnd) || !self.windows.iter().any(|window| window.hwnd == hwnd)
@@ -401,8 +421,10 @@ impl App {
     pub(super) fn calm_windows(&mut self) {
         if !self.config.genie || !animations_enabled() {
             stand_in::release();
+            crate::minimize_hook::set_enabled(false);
             return;
         }
+        crate::minimize_hook::set_enabled(true);
         self.schedule_stand_in();
         let windows = &self.windows;
         self.calmed

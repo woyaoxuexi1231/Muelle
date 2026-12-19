@@ -571,6 +571,8 @@ pub fn run() -> Result<()> {
             let _ = UnhookWinEvent(HWINEVENTHOOK(hook.load(Ordering::Relaxed) as *mut _));
         }
     }
+    // Out of the other programs before the dock is gone.
+    crate::minimize_hook::set_enabled(false);
     // Start opened on another display goes back where Windows keeps it.
     muelle_shell::launcher::restore_start_menu();
     let taking_over = APP.with_borrow_mut(|app| {

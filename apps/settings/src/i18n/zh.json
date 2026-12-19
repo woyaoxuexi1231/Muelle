@@ -222,6 +222,8 @@
   "jumpLists": "跳转列表",
   "jumpListsHint": "右键查看最近文件、固定项目和任务。",
   "bounceOnOpen": "启动应用时播放动画",
+  "dockShimmer": "程序坞光效",
+  "dockShimmerHint": "在程序坞玻璃上添加柔和移动的高光。",
   "weatherTemperatureUnit": "温度",
   "weatherCompact": "紧凑",
   "weatherCompactHint": "只显示温度和天空，卡片更短。",

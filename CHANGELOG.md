@@ -6,10 +6,21 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
-## [Unreleased]
+## [0.1.44]
 
 ### English
 
+- The mascot walking on the dock no longer shows up in screenshots and screen
+  recordings, where it covered the dock: it stays on screen, and the capture
+  shows what is behind it. Under or in the menu bar it is captured as usual.
+- Minimizing a window with the genie effect no longer flashes the desktop
+  before the animation starts, on any refresh rate (#249). Thanks to
+  @ManojMharana for the approach and to the testers who confirmed it. The dock now hears
+  of a minimize before Windows hides the window, through a small hook
+  (`muelle_hook.dll`) that Windows loads into the programs on the desktop
+  while the genie is on: the window waits a few milliseconds for its
+  stand-in. Turning the genie off removes the hook. Programs run as
+  administrator are not hooked and keep the earlier behavior.
 - Persian is now available in Settings, the Dock, search and weather, with
   right-to-left layout like Arabic, and the README has a Persian edition
   (README.fa.md).
@@ -18,9 +29,28 @@ copia la sección de la versión que se publica a la release de GitHub.
   straight from Explorer is adopted, the tooltip is re-checked a few
   times while it settles, and if moving it is refused it is hidden
   instead of covering the icon (follow-up to #258).
+- The animated Dock shimmer can be turned off from Settings → Dock → Dock
+  shimmer. It also respects the Windows animation setting.
+- Windows account links whose profile icon is unavailable now keep a stable
+  background when shown in the Dock.
+- Installer signing and verification now have clearer guardrails and bounded
+  timeouts, so signing or verification cannot wait indefinitely.
 
 ### Español
 
+- La mascota que camina por el dock ya no sale en las capturas ni en las
+  grabaciones de pantalla, donde tapaba el dock: sigue en pantalla y la captura
+  muestra lo que hay detrás. Bajo la barra superior o dentro de ella sale como
+  siempre.
+- Al minimizar una ventana con el efecto genio, el escritorio ya no parpadea
+  antes de que empiece la animación, con cualquier frecuencia de pantalla
+  (#249). Gracias a @ManojMharana por el enfoque y a quienes lo probaron. El dock
+  se entera de la minimización antes de que Windows oculte la ventana,
+  mediante un pequeño gancho (`muelle_hook.dll`) que Windows carga en los
+  programas del escritorio mientras el genio está activado: la ventana espera
+  unos milisegundos a su sustituta. Al desactivar el genio se quita el
+  gancho. Los programas ejecutados como administrador no llevan el gancho y
+  siguen como antes.
 - El persa ya está disponible en Ajustes, el Dock, la búsqueda y el clima,
   con diseño de derecha a izquierda como el árabe, y el README tiene una
   edición en persa (README.fa.md).
@@ -30,6 +60,13 @@ copia la sección de la versión que se publica a la release de GitHub.
   tooltip se vuelve a comprobar unas veces mientras se asienta y, si el
   movimiento es rechazado, se oculta en lugar de cubrir el icono
   (continuación de #258).
+- Se puede desactivar el brillo animado del Dock desde Ajustes → Dock →
+  Brillo del Dock. También respeta el ajuste de animaciones de Windows.
+- Los enlaces de las cuentas de Windows que pierden el icono de perfil ahora
+  tienen un fondo más estable al mostrarse en el Dock.
+- La firma y verificación de instaladores ahora tienen controles más claros
+  y tiempos máximos acotados, para evitar que una firma o una verificación
+  quede esperando indefinidamente.
 
 ## [0.1.43]
 

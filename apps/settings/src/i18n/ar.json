@@ -222,6 +222,8 @@
   "jumpLists": "قوائم الانتقال",
   "jumpListsHint": "نقرة يمنى: ملفات حديثة وعناصر مثبّتة ومهام.",
   "bounceOnOpen": "تحريك الأيقونات عند فتح التطبيقات",
+  "dockShimmer": "لمعان Dock",
+  "dockShimmerHint": "إضافة لمعان ناعم يتحرك عبر زجاج Dock.",
   "weatherTemperatureUnit": "درجة الحرارة",
   "weatherCompact": "مضغوط",
   "weatherCompactHint": "درجة الحرارة والسماء فقط، في بطاقة أقصر.",

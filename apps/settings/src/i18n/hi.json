@@ -222,6 +222,8 @@
   "jumpLists": "जंप लिस्ट",
   "jumpListsHint": "दायाँ क्लिक: हाल की फ़ाइलें, पिन किए आइटम और कार्य।",
   "bounceOnOpen": "ऐप खुलने का एनिमेशन",
+  "dockShimmer": "Dock चमक",
+  "dockShimmerHint": "Dock के ग्लास पर हल्की चलती हुई चमक जोड़ता है।",
   "weatherTemperatureUnit": "तापमान",
   "weatherCompact": "छोटा",
   "weatherCompactHint": "सिर्फ़ तापमान और आसमान, छोटे कार्ड में।",

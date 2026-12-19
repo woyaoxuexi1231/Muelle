@@ -222,6 +222,8 @@
   "jumpLists": "فهرست‌های پرش",
   "jumpListsHint": "راست‌کلیک برای فایل‌های اخیر، موارد پین‌شده و وظیفه‌ها.",
   "bounceOnOpen": "انیمیشن هنگام باز شدن برنامه‌ها",
+  "dockShimmer": "درخشندگی Dock",
+  "dockShimmerHint": "یک نور ملایم متحرک روی شیشهٔ Dock اضافه می‌کند.",
   "weatherTemperatureUnit": "دما",
   "weatherCompact": "فشرده",
   "weatherCompactHint": "فقط دما و آسمان، در کارتی کوتاه‌تر.",
