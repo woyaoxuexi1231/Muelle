@@ -86,7 +86,6 @@ const BLUR_SIGMA: f32 = 10.0;
 struct FrameKey {
     screen: RECT,
     stage: RECT,
-    bar: RECT,
     radius: i32,
 }
 
@@ -189,7 +188,6 @@ impl WindowCorners {
             return;
         }
         let gap = (crate::stage::GAP_LOGICAL * monitor.scale).round() as i32;
-        let bar = menubar_rect(monitor.screen, gap, monitor.scale);
         let radius = (crate::stage::STAGE_RADIUS_LOGICAL * monitor.scale)
             .round()
             .max(1.0) as i32;
@@ -227,7 +225,6 @@ impl WindowCorners {
         let key = FrameKey {
             screen: monitor.screen,
             stage,
-            bar,
             radius,
         };
         if let Some(frame) = self.frame.as_mut() {
@@ -587,29 +584,6 @@ fn work_area() -> RECT {
 
 /// The floating menu bar's current window rect; falls back to the standard
 /// inset capsule geometry when the bar window is not found.
-fn menubar_rect(screen: RECT, gap: i32, scale: f32) -> RECT {
-    // SAFETY: read-only lookup of a window class owned by this app.
-    unsafe {
-        if let Ok(hwnd) = FindWindowW(w!("MuelleMenuBar"), None) {
-            let mut rect = RECT::default();
-            if GetWindowRect(hwnd, &mut rect).is_ok()
-                && rect.right > rect.left
-                && rect.bottom > rect.top
-                && rect.bottom - rect.top <= (120.0 * scale) as i32
-            {
-                return rect;
-            }
-        }
-    }
-    let height = (crate::stage::SHELL_RADIUS_LOGICAL * 2.0 * scale).round() as i32;
-    RECT {
-        left: screen.left + gap,
-        top: screen.top + gap,
-        right: screen.right - gap,
-        bottom: screen.top + gap + height,
-    }
-}
-
 /// Builds the full-screen frame bitmap and commits it to the layered window.
 fn paint_frame(hwnd: HWND, key: &FrameKey, wallpaper: &Wallpaper) -> Result<()> {
     let screen = key.screen;
@@ -619,8 +593,8 @@ fn paint_frame(hwnd: HWND, key: &FrameKey, wallpaper: &Wallpaper) -> Result<()> 
         anyhow::bail!("screen size out of range: {width}x{height}");
     }
     let stage = key.stage;
-    let bar = key.bar;
     let radius = key.radius as f32;
+
     let mut pixels = vec![0u32; width * height];
     const SAMPLES: usize = 4;
     for y in 0..height {
@@ -628,15 +602,7 @@ fn paint_frame(hwnd: HWND, key: &FrameKey, wallpaper: &Wallpaper) -> Result<()> 
         for x in 0..width {
             let sx = screen.left + x as i32;
             let index = y * width + x;
-            // Inside the menu bar's rounded capsule: leave the bar's own
-            // window visible (it draws the capsule itself).
-            if sx >= bar.left && sx < bar.right && sy >= bar.top && sy < bar.bottom {
-                if inside_capsule(sx - bar.left, sy - bar.top, bar.right - bar.left, bar.bottom - bar.top) {
-                    continue;
-                }
-                pixels[index] = opaque(wallpaper.sample(sx, sy));
-                continue;
-            }
+
             if sx >= stage.left && sx < stage.right && sy >= stage.top && sy < stage.bottom {
                 // Stage interior stays clear, except for the anti-aliased
                 // rounded corners where the wallpaper shows through outside
@@ -695,24 +661,6 @@ fn premultiplied([b, g, r]: [u8; 3], alpha: u32) -> u32 {
     let pg = (u32::from(g) * alpha / 255) & 0xFF;
     let pr = (u32::from(r) * alpha / 255) & 0xFF;
     (alpha << 24) | (pr << 16) | (pg << 8) | pb
-}
-
-/// Whether `(x, y)` inside a bar of `width`×`height` lies in its capsule
-/// (stadium) shape of radius `height / 2`.
-fn inside_capsule(x: i32, y: i32, width: i32, height: i32) -> bool {
-    if x < 0 || y < 0 || x >= width || y >= height {
-        return false;
-    }
-    let r = height as f32 / 2.0;
-    let px = x as f32 + 0.5;
-    let py = y as f32 + 0.5;
-    if px >= r && px <= width as f32 - r {
-        true
-    } else {
-        let cx = if px < r { r } else { width as f32 - r };
-        let cy = r;
-        (px - cx).powi(2) + (py - cy).powi(2) <= r * r
-    }
 }
 
 fn commit_bitmap(hwnd: HWND, width: i32, height: i32, pixels: &[u32]) -> Result<()> {
