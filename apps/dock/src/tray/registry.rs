@@ -280,7 +280,7 @@ pub(super) fn snapshot(id: u64) -> Option<Vec<u8>> {
         .ok()?;
     }
     let key = Key(key);
-    value(key.0, w!("IconSnapshot"), RRF_RT_REG_BINARY, 256 * 1024)
+    value(key.0, w!("IconSnapshot"), RRF_RT_REG_BINARY, 4 * 1024 * 1024)
 }
 
 pub(super) fn owners(records: &[Record]) -> HashMap<PathBuf, Vec<isize>> {

@@ -19,6 +19,7 @@ pub(super) enum Tip {
     Date,
     Battery,
     Volume,
+    Tray(u64),
 }
 
 /// One tool over the bar's window, moved to the icon under the pointer.

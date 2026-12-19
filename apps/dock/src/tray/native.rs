@@ -153,7 +153,7 @@ impl Client {
                 .CreatePropertyCondition(UIA_AutomationIdPropertyId, &"NotifyItemIcon".into())?;
             let nodes = root.FindAllBuildCache(TreeScope_Descendants, &condition, &cache)?;
             let mut buttons = Vec::new();
-            for index in 0..nodes.Length()?.min(32) {
+            for index in 0..nodes.Length()?.min(64) {
                 let element = nodes.GetElement(index)?;
                 if !element.CachedIsEnabled()?.as_bool() {
                     continue;

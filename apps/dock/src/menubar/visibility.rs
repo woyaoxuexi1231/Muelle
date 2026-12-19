@@ -369,6 +369,19 @@ impl MenuBar {
                             Tip::Battery
                         }
                         Action::Sound if self.status.volume.is_some() => Tip::Volume,
+                        Action::TrayIcon(id)
+                            if self
+                                .look
+                                .as_ref()
+                                .is_some_and(|look| {
+                                    look.tray
+                                        .icons()
+                                        .iter()
+                                        .any(|i| i.id == *id && !i.name.trim().is_empty())
+                                }) =>
+                        {
+                            Tip::Tray(*id)
+                        }
                         _ => return None,
                     };
                     Some((tip, (*left, *right)))
@@ -382,6 +395,24 @@ impl MenuBar {
         }
         let battery = self.look.as_ref().and_then(|look| look.battery);
         let volume = self.status.volume;
+        let tray_name = match at.map(|(tip, _)| tip) {
+            Some(Tip::Tray(id)) => self
+                .look
+                .as_ref()
+                .and_then(|look| look.tray.icons().iter().find(|i| i.id == id))
+                .map(|i| {
+                    // The tooltip control truncates at a line break; keep every
+                    // status line (CPU figures, presence…) in one readable row.
+                    i.name
+                        .lines()
+                        .map(str::trim)
+                        .filter(|line| !line.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                })
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
         if let Some(status_tip) = &mut self.status_tip {
             status_tip.cover(at, height, || match at.map(|(tip, _)| tip) {
                 Some(Tip::Date) => super::clock::long_date(),
@@ -389,6 +420,7 @@ impl MenuBar {
                     battery.map_or_else(String::new, |b| format!("{}%", b.percent))
                 }
                 Some(Tip::Volume) => volume.map_or_else(String::new, |v| format!("{}%", v.percent)),
+                Some(Tip::Tray(_)) => tray_name.clone(),
                 None => String::new(),
             });
         }
