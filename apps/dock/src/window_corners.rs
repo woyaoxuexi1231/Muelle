@@ -72,8 +72,9 @@ static FRAME_HWND: AtomicIsize = AtomicIsize::new(0);
 /// Opaque frosted plate pixels painted by the glass window's WM_PAINT.
 static GLASS_BITMAP: std::sync::Mutex<Option<(i32, i32, Vec<u32>)>> = std::sync::Mutex::new(None);
 
-/// The glass plate's base opacity (of 255): frosted, not opaque.
-const GLASS_ALPHA: u32 = 214;
+/// Uniform translucency of the glass overlay window (of 255): the real
+/// desktop wallpaper underneath shows through it.
+const GLASS_WINDOW_ALPHA: u8 = 112;
 
 /// Downsample factor of the wallpaper mip used for the Gaussian blur.
 const MIP: u32 = 16;
@@ -167,6 +168,8 @@ pub struct WindowCorners {
     frame: Option<Frame>,
     glass: Option<Glass>,
     wallpaper: Option<Wallpaper>,
+    /// (mtime nanos, length) of TranscodedWallpaper the cached wallpaper came from.
+    wallpaper_sig: Option<(u128, u64)>,
 }
 
 impl WindowCorners {
@@ -199,8 +202,25 @@ impl WindowCorners {
                 Err(_) => return,
             }
         }
+        // Follow wallpaper changes at runtime: Windows rewrites
+        // TranscodedWallpaper when the desktop picture changes, so its
+        // mtime/size is the signal. Only the frame shell copies the wallpaper
+        // (to mask window overflow / draw the rounded corners); the stage
+        // glass is translucent and shows the real wallpaper underneath.
+        let sig = wallpaper_signature();
         if self.wallpaper.is_none() {
             self.wallpaper = Wallpaper::load(monitor.screen);
+            self.wallpaper_sig = sig;
+        } else if sig.is_some()
+            && sig != self.wallpaper_sig
+            && let Some(fresh) = Wallpaper::load(monitor.screen)
+        {
+            self.wallpaper = Some(fresh);
+            self.wallpaper_sig = sig;
+            muelle_shell::log::line("fondo: recargado tras cambio de escritorio");
+            if let Some(frame) = self.frame.as_mut() {
+                frame.key = None;
+            }
         }
         let key = FrameKey {
             screen: monitor.screen,
@@ -306,10 +326,7 @@ impl WindowCorners {
             if !attach_glass(glass.hwnd) {
                 return;
             }
-            let Some(wallpaper) = self.wallpaper.as_ref() else {
-                return;
-            };
-            let pixels = build_glass(&build_key, wallpaper);
+            let pixels = build_glass(&build_key);
             if !commit_glass(
                 glass.hwnd,
                 build_stage.right - build_stage.left,
@@ -475,7 +492,7 @@ fn attach_glass(hwnd: HWND) -> bool {
         if ex & (WS_EX_LAYERED.0 as isize) == 0 {
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_LAYERED.0 as isize));
         }
-        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), GLASS_WINDOW_ALPHA, LWA_ALPHA);
         true
     }
 }
@@ -1065,99 +1082,54 @@ fn frost_tint(colour: [u8; 3], sheen: f32) -> u32 {
     (r << 16) | (g << 8) | b
 }
 
-/// Builds the stage plate: the sharp wallpaper with the liquid-glass
-/// treatment — cool frost tint and diagonal sheen, fine grain, a bright rim
-/// light, soft inner glow and a slight bottom shade (no blur) — clipped to the
-/// stage rectangle. Opaque 0x00RRGGBB pixels; corners cut by window region.
-fn build_glass(key: &FrameKey, wallpaper: &Wallpaper) -> Vec<u32> {
+/// Builds the translucent liquid-glass overlay painted by the plate window.
+/// It does NOT sample or copy the wallpaper: the window is uniformly
+/// translucent (see GLASS_WINDOW_ALPHA), so the real desktop wallpaper
+/// underneath shows through and follows wallpaper changes by itself. Painted
+/// pixels are the cool frost tint, diagonal sheen, fine grain, bright rim,
+/// inner glow and slight bottom shade. Opaque 0x00RRGGBB overlay colors;
+/// window corners are cut by the window region.
+fn build_glass(key: &FrameKey) -> Vec<u32> {
     let stage = key.stage;
     let w = (stage.right - stage.left).max(0) as usize;
     let h = (stage.bottom - stage.top).max(0) as usize;
     let radius = key.radius as f32;
     let (fw, fh) = (w as f32, h as f32);
-    let cols = &wallpaper.cols;
-    let rows = &wallpaper.rows;
-    let x_start = stage.left - wallpaper.monitor.left;
-    let y_start = stage.top - wallpaper.monitor.top;
-    let x_axis: Vec<(u32, u32, u32)> = (0..w)
-        .map(|i| {
-            let idx = (x_start + i as i32).clamp(0, cols.len() as i32 - 1) as usize;
-            cols[idx]
-        })
-        .collect();
-    let y_axis: Vec<(u32, u32, u32)> = (0..h)
-        .map(|i| {
-            let idx = (y_start + i as i32).clamp(0, rows.len() as i32 - 1) as usize;
-            rows[idx]
-        })
-        .collect();
-    let image_w = wallpaper.width as usize;
-    let stride = image_w * 4;
-    let src = &wallpaper.bgra;
     let mut pixels = vec![0u32; w * h];
     for y in 0..h {
-        let (y0, y1, fy) = y_axis[y];
-        let fy0 = 256 - fy;
-        let row0 = y0 as usize * stride;
-        let row1 = y1 as usize * stride;
+        let py = y as f32 + 0.5;
         for x in 0..w {
-            let (x0, x1, fx) = x_axis[x];
-            let fx0 = 256 - fx;
-            let i00 = row0 + x0 as usize * 4;
-            let i10 = row0 + x1 as usize * 4;
-            let i01 = row1 + x0 as usize * 4;
-            let i11 = row1 + x1 as usize * 4;
-            let mut base = [0u8; 3];
-            for channel in 0..3 {
-                let p00 = u32::from(src[i00 + channel]);
-                let p10 = u32::from(src[i10 + channel]);
-                let p01 = u32::from(src[i01 + channel]);
-                let p11 = u32::from(src[i11 + channel]);
-                let top = p00 * fx0 + p10 * fx;
-                let bottom = p01 * fx0 + p11 * fx;
-                base[channel] = (((top * fy0 + bottom * fy + 32768) >> 16) & 0xFF) as u8;
-            }
             let px = x as f32 + 0.5;
-            let py = y as f32 + 0.5;
-            let sheen = (1.0 - (px / fw) * 0.85 - (py / fh) * 0.65).max(0.0).powi(2) * 18.0;
-            let tinted = frost_tint(base, sheen);
+            let sheen = (1.0 - (px / fw) * 0.85 - (py / fh) * 0.65).max(0.0).powi(2) * 20.0;
             let hash = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77);
-            let grain = ((hash >> 27) & 7) as i32 - 4;
-            let r = ((((tinted >> 16) & 0xFF) as i32 + grain).clamp(0, 255)) as u32;
-            let g = ((((tinted >> 8) & 0xFF) as i32 + grain).clamp(0, 255)) as u32;
-            let b = (((tinted & 0xFF) as i32 + grain).clamp(0, 255)) as u32;
+            let grain = (((hash >> 27) & 7) as i32 - 4) as f32;
+            // Cool white frost tint of the glass itself.
+            let br = (202.0 + sheen + grain).clamp(0.0, 255.0);
+            let bg = (211.0 + sheen + grain).clamp(0.0, 255.0);
+            let bb = (228.0 + sheen + grain).clamp(0.0, 255.0);
             let edge_distance = x.min(w - 1 - x).min(y.min(h - 1 - y));
-            if edge_distance >= 22 {
-                pixels[y * w + x] = (r << 16) | (g << 8) | b;
-                continue;
+            let (mut r, mut g, mut b) = (br, bg, bb);
+            if edge_distance < 22 {
+                // Edge and corner pixels: rounded-rect SDF, bright rim light,
+                // soft inner glow and a slight bottom shade.
+                let qx = (px - fw / 2.0).abs() - (fw / 2.0 - radius);
+                let qy = (py - fh / 2.0).abs() - (fh / 2.0 - radius);
+                let sdf = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt()
+                    + qx.max(qy).min(0.0)
+                    - radius;
+                let depth = -sdf;
+                let coverage = (depth + 0.5).clamp(0.0, 1.0);
+                let top_weight = (1.0 - py / fh).clamp(0.0, 1.0);
+                let inner = depth.max(0.0);
+                let rim = (1.0 - inner / 2.0).clamp(0.0, 1.0) * (70.0 + 130.0 * top_weight);
+                let glow = (1.0 - (inner / 18.0).min(1.0)).powi(2) * (20.0 + 24.0 * top_weight);
+                let highlight = ((rim + glow) / 255.0).clamp(0.0, 1.0) * coverage;
+                let shade = 1.0 - 0.10 * ((py - (fh - 30.0)) / 30.0).clamp(0.0, 1.0);
+                r = (255.0 * highlight + br * shade * (1.0 - highlight)).clamp(0.0, 255.0);
+                g = (255.0 * highlight + bg * shade * (1.0 - highlight)).clamp(0.0, 255.0);
+                b = (255.0 * highlight + bb * shade * (1.0 - highlight)).clamp(0.0, 255.0);
             }
-            // Edge and corner pixels: rounded-rect SDF, bright rim light,
-            // soft inner glow and a slight shade at the bottom.
-            let qx = (px - fw / 2.0).abs() - (fw / 2.0 - radius);
-            let qy = (py - fh / 2.0).abs() - (fh / 2.0 - radius);
-            let sdf = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt()
-                + qx.max(qy).min(0.0)
-                - radius;
-            let depth = -sdf;
-            let coverage = (depth + 0.5).clamp(0.0, 1.0);
-            if coverage <= 0.0 {
-                pixels[y * w + x] = (r << 16) | (g << 8) | b;
-                continue;
-            }
-            let top_weight = (1.0 - py / fh).clamp(0.0, 1.0);
-            let inner = depth.max(0.0);
-            let rim = (1.0 - inner / 2.0).clamp(0.0, 1.0) * (52.0 + 112.0 * top_weight);
-            let glow = (1.0 - (inner / 18.0).min(1.0)).powi(2) * (18.0 + 22.0 * top_weight);
-            let highlight = ((rim + glow) / 255.0).clamp(0.0, 1.0) * coverage;
-            let shade = 1.0 - 0.14 * ((py - (fh - 30.0)) / 30.0).clamp(0.0, 1.0);
-            let base_a = coverage * (GLASS_ALPHA as f32 / 255.0);
-            let sr = r as f32 * shade;
-            let sg = g as f32 * shade;
-            let sb = b as f32 * shade;
-            let out_r = (255.0 * highlight + sr * base_a * (1.0 - highlight)).clamp(0.0, 255.0) as u32;
-            let out_g = (255.0 * highlight + sg * base_a * (1.0 - highlight)).clamp(0.0, 255.0) as u32;
-            let out_b = (255.0 * highlight + sb * base_a * (1.0 - highlight)).clamp(0.0, 255.0) as u32;
-            pixels[y * w + x] = (out_r << 16) | (out_g << 8) | out_b;
+            pixels[y * w + x] = ((r as u32) << 16) | ((g as u32) << 8) | (b as u32);
         }
     }
     pixels
