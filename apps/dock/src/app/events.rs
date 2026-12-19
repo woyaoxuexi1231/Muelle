@@ -28,7 +28,7 @@ use crate::menubar::{MenuBar, StatusMenu};
 use crate::{edge_watch, folder_menu, multi_window_view::MultiWindowAction};
 
 use super::{
-    APP_BADGES_CHANGED, APPBAR_CALLBACK, ASSETS_DELAY_MS, ASSETS_READY, ASSETS_TIMER, App,
+    ACTIVATE_WINDOW, APP_BADGES_CHANGED, APPBAR_CALLBACK, ASSETS_DELAY_MS, ASSETS_READY, ASSETS_TIMER, App,
     BIN_CHANGED, BIN_DELAY_MS, BIN_STATE, BIN_TIMER, BREAK_TIMER, CONFIG_CHANGED, DOCK_MOVED,
     DRAG_CANCELLED, DRAG_TIMER, DROP_RUN, EDGE_TIMER, FULLSCREEN_TIMER, HEALTH_CHECK, HIDE_TIMER,
     HSHELL_FLASH, HSHELL_LANGUAGE, HSHELL_REDRAW, HSHELL_RUDEAPPACTIVATED, HSHELL_WINDOWACTIVATED,
@@ -1253,6 +1253,17 @@ pub(super) unsafe extern "system" fn wndproc(
                 app.preview_mascot();
             }
             Ok(())
+        }),
+        _ if ACTIVATE_WINDOW.get() == Some(&msg) => with_app_then("abrir ventana", |app| {
+            let target = l.0 as isize;
+            if target == 0 {
+                return Ok(None);
+            }
+            if app.windows.iter().any(|window| window.hwnd == target) {
+                Ok(app.activating(vec![target]))
+            } else {
+                Ok(Some(Outside::Activate(vec![target])))
+            }
         }),
         APP_BADGES_CHANGED => with_app("insignias de Windows", App::app_badges_changed),
         crate::overlays::OVERLAYS_CHANGED => {

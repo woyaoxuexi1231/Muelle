@@ -57,7 +57,7 @@ use windows::{
 use crate::{assets::Visuals, drop::DropTarget, gfx::Gfx, strings, thumbnails::Thumbnails};
 
 use super::{
-    APP, APPBAR_CALLBACK, ASSETS_READY, App, BIN_CHANGED, CLOAK_HOOK, CONFIG_CHANGED, DROP_WINDOW,
+    ACTIVATE_WINDOW, APP, APPBAR_CALLBACK, ASSETS_READY, App, BIN_CHANGED, CLOAK_HOOK, CONFIG_CHANGED, DROP_WINDOW,
     FOREGROUND_HOOK, GUARD_READY_WAIT, HOVER_OMEGA, LAST_FRONT, LAUNCH_BOUNCE_LIMIT, LOCATION_HOOK,
     MAIN_WINDOW, MAX_SNAPSHOTS, MENU_BAR_START, MINIMIZE_HOOK, MOVESIZE_HOOK, Outside,
     PINS_CHANGED, PreviewOrder, SHELL_HOOK, SHOW_HOOK, SYNC_DELAY_MS, SYNC_TIMER, TASKBAR_CREATED,
@@ -402,6 +402,8 @@ pub fn run() -> Result<()> {
         let _ = CONFIG_CHANGED.set(RegisterWindowMessageW(
             muelle_shell::dock_link::CONFIG_CHANGED,
         ));
+        let _ =
+            ACTIVATE_WINDOW.set(RegisterWindowMessageW(muelle_shell::dock_link::ACTIVATE_WINDOW));
         MAIN_WINDOW.store(input.0 as isize, Ordering::Relaxed);
         // The dock inherits the "ignore Ctrl+C" attribute from its parent
         // (some tools enable it), so clear it to ensure Ctrl+C is handled.

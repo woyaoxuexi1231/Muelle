@@ -2,9 +2,9 @@
 
 use windows::{
     Win32::{
-        Foundation::{LPARAM, WPARAM},
+        Foundation::{HWND, LPARAM, WPARAM},
         UI::WindowsAndMessaging::{
-            FindWindowW, PostMessageW, RegisterWindowMessageW, SPI_SETDESKWALLPAPER,
+            FindWindowW, IsIconic, PostMessageW, RegisterWindowMessageW, SPI_SETDESKWALLPAPER,
             WM_SETTINGCHANGE,
         },
     },
@@ -46,6 +46,32 @@ pub fn notify_config_changed_with_preview(preview_mascot: bool) {
     }
 }
 
+/// Name of the registered message asking the dock to activate a window (one
+/// HWND per message in `lParam`). The launcher/search process uses it so an
+/// app opened from there restores minimized windows with the same genie flight
+/// as a click on its Dock icon.
+pub const ACTIVATE_WINDOW: PCWSTR = w!("Muelle.ActivateWindow");
+
+/// Asks the running dock to activate `windows` (front to back). Returns false
+/// when no dock answered so callers can fall back to direct activation.
+pub fn activate_windows(windows: &[isize]) -> bool {
+    // SAFETY: Window handles are session-wide; no pointers cross processes.
+    unsafe {
+        let target = windows
+            .iter()
+            .copied()
+            .find(|&window| !IsIconic(HWND(window as *mut _)).as_bool())
+            .or_else(|| windows.first().copied());
+        let Some(target) = target else {
+            return false;
+        };
+        let Ok(dock) = FindWindowW(DOCK_WINDOW_CLASS, None) else {
+            return false;
+        };
+        let message = RegisterWindowMessageW(ACTIVATE_WINDOW);
+        PostMessageW(Some(dock), message, WPARAM(0), LPARAM(target)).is_ok()
+    }
+}
 /// Refreshes Muelle's backdrop after a successful wallpaper change. Posting
 /// only to our window neither waits for nor wakes unrelated applications.
 pub fn notify_wallpaper_changed() {

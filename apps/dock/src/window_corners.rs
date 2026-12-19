@@ -409,6 +409,12 @@ fn show_below_dock(hwnd: HWND, show: bool) {
     }
 }
 
+/// Live stage-frame window handle (0/None until created or after drop).
+pub(crate) fn frame_window() -> Option<HWND> {
+    let raw = FRAME_HWND.load(Ordering::Relaxed);
+    (raw != 0).then(|| HWND(raw as *mut c_void))
+}
+
 /// Re-settles the frame below the dock visual window after z-order changes.
 pub fn settle() {
     let raw = FRAME_HWND.load(Ordering::Relaxed);

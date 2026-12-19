@@ -260,6 +260,16 @@ impl App {
         self.menubar.as_ref().and_then(|bar| bar.window_on(screen))
     }
 
+    /// The rounded stage frame on `screen`, when this is the display that has
+    /// one. Genie overlays must stay below it so a flying window is clipped by
+    /// the same rounded glass edge as every resting window.
+    fn stage_frame_for(&self, screen: RECT) -> Option<HWND> {
+        self.stage
+            .as_ref()
+            .filter(|stage| stage.key.screen == screen)
+            .and_then(|_| crate::window_corners::frame_window())
+    }
+
     fn flight_behind_for(&self, screen: RECT, allow_over_thumbnails: bool) -> Option<HWND> {
         let dock = if self
             .stage
@@ -273,7 +283,8 @@ impl App {
                 .find(|mirror| mirror.screen == screen)
                 .map(|mirror| mirror.visual)
         };
-        lowest_z_order(dock, self.menubar_hwnd_for(screen))
+        let frame = self.stage_frame_for(screen);
+        lowest_z_order(lowest_z_order(dock, self.menubar_hwnd_for(screen)), frame)
     }
 
     fn screen_is_fullscreen(&self, screen: RECT) -> bool {
@@ -303,9 +314,10 @@ impl App {
             let id = self.flight_app_id(hwnd, true)?;
             let slot = Self::stage_slot_for(stage, &self.entries, &id, aspect)?;
             let dock = (!self.config.show_minimized).then_some(self.visual);
+            let frame = self.stage_frame_for(screen);
             return Some(FlightTarget {
                 slot,
-                behind: lowest_z_order(dock, bar),
+                behind: lowest_z_order(lowest_z_order(dock, bar), frame),
             });
         }
         if let Some(mirror) = self.dock_mirrors.iter().find(|m| m.screen == screen)

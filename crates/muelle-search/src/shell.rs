@@ -78,7 +78,11 @@ pub fn focus_existing_app(target: &str) -> bool {
     if matching.is_empty() {
         return false;
     }
-    muelle_shell::launcher::activate(&matching);
+    // Let the dock activate them so a minimized window restores with the
+    // genie flight (the dock owns the snapshot and overlay).
+    if !muelle_shell::dock_link::activate_windows(&matching) {
+        muelle_shell::launcher::activate(&matching);
+    }
     true
 }
 
