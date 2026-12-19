@@ -187,7 +187,6 @@ impl WindowCorners {
             self.hide();
             return;
         }
-        let gap = (crate::stage::GAP_LOGICAL * monitor.scale).round() as i32;
         let radius = (crate::stage::STAGE_RADIUS_LOGICAL * monitor.scale)
             .round()
             .max(1.0) as i32;

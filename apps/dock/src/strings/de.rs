@@ -96,4 +96,13 @@ pub(super) const TEXT: Strings = Strings {
     folder_view_grid: "Raster",
     folder_view_fan: "Fächer",
     folder_view_list: "Liste",
+    shelf_title: "Ablage",
+    shelf_drop: "Zum Behalten ablegen",
+    shelf_limit: "Bis zu 512 MB pro Datei · wird beim Beenden von Muelle geleert",
+    shelf_clear: "Leeren",
+    shelf_copying: "Wird kopiert…",
+    shelf_too_large: "Einige Dateien sind größer als 512 MB und wurden nicht behalten.",
+    shelf_full: "Die Ablage ist voll: Entferne etwas, um mehr hinzuzufügen.",
+    shelf_folder: "Ordner werden nicht behalten, nur Dateien.",
+    shelf_failed: "Einige Dateien konnten nicht kopiert werden.",
 };
