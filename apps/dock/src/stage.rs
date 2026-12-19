@@ -32,7 +32,7 @@ pub const GAP_LOGICAL: f32 = 8.0;
 /// Shared corner radius of the three floating panels (menu bar, stage, dock),
 /// in logical pixels at 96 DPI. The dock computes its glass radius from this
 /// same value so all three read as one family.
-pub const SHELL_RADIUS_LOGICAL: f32 = 24.0;
+pub const SHELL_RADIUS_LOGICAL: f32 = 16.0;
 
 /// The stage's corner radius, in logical pixels at 96 DPI.
 pub const STAGE_RADIUS_LOGICAL: f32 = SHELL_RADIUS_LOGICAL;

@@ -1517,7 +1517,10 @@ impl Scene {
             frame,
             ..
         } = *input;
-        let radius = crate::stage::SHELL_RADIUS_LOGICAL * scale;
+        // Shared panel radius, capped by the dock's own safe growth ratio for
+        // the rare case where a very crowded dock was scaled down to fit.
+        let radius =
+            (layout.height * 0.36).min(crate::stage::SHELL_RADIUS_LOGICAL * scale);
 
         let root = c.CreateContainerVisual()?;
         root.SetRelativeSizeAdjustment(v2(1.0, 1.0))?;
