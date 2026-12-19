@@ -9,7 +9,7 @@ use windows::Win32::{
     UI::{
         Input::KeyboardAndMouse::{
             GetAsyncKeyState, GetCapture, GetKeyState, SetCapture, TME_LEAVE, TRACKMOUSEEVENT,
-            TrackMouseEvent, VK_CONTROL, VK_LBUTTON, VK_RBUTTON, VK_SHIFT,
+            TrackMouseEvent, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_SHIFT,
         },
         WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, KillTimer, SM_SWAPBUTTON, SetTimer},
     },
@@ -21,6 +21,14 @@ use super::{
     preferences::{explorer_id, save_settings},
     window_of,
 };
+
+/// Escape cancels an in-progress press/drag only when it was pressed *after*
+/// the button went down. If it was already held at press time (a stuck key
+/// or a synthetic key state), every click would otherwise be cancelled on the
+/// first poll tick and no dock icon could launch again.
+pub(super) fn escape_cancels_drag(escape_down: bool, escape_at_press: bool) -> bool {
+    escape_down && !escape_at_press
+}
 
 pub(crate) fn primary_button_down() -> bool {
     // GetAsyncKeyState reports physical buttons; WM_LBUTTON* is logical.
@@ -274,7 +282,15 @@ impl App {
             return Ok(());
         };
         let draggable = self.is_draggable(entry);
-        self.press = entry.id.clone().map(|id| Press { id, at, draggable });
+        // Remember if Escape is already held before this press: a stuck
+        // Escape key must not cancel the click on the first poll tick.
+        let escape_down = unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE.0)) < 0 };
+        self.press = entry.id.clone().map(|id| Press {
+            id,
+            at,
+            draggable,
+            escape_down,
+        });
         if self.press.is_some() {
             // Capture is best effort: this non-activating window also polls
             // until release, including when the pointer leaves the dock.
@@ -455,6 +471,15 @@ impl App {
 
 #[cfg(test)]
 mod activation_tests {
+    #[test]
+    fn a_stuck_escape_key_never_cancels_a_click() {
+        use super::escape_cancels_drag;
+        assert!(!escape_cancels_drag(true, true));
+        assert!(!escape_cancels_drag(false, false));
+        assert!(!escape_cancels_drag(false, true));
+        assert!(escape_cancels_drag(true, false));
+    }
+
     use super::{cycle_target, group_is_foreground};
     use windows::{
         Win32::{

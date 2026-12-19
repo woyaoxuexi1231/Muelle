@@ -208,6 +208,7 @@ fn native_dock_leave_cannot_leave_an_idle_capture_blocking_sibling_windows() -> 
         id: "fixture-app".into(),
         at: POINT::default(),
         draggable: true,
+        escape_down: false,
     });
     unsafe { SetCapture(app.input) };
     app.on_mouse_leave()?;
@@ -449,6 +450,7 @@ fn native_hiding_does_not_interrupt_a_pending_press_or_open_menu() -> Result<()>
             id: "test-app".into(),
             at: POINT::default(),
             draggable: true,
+            escape_down: false,
         });
         app.hide_if_unused()?;
         assert_eq!(
@@ -482,6 +484,7 @@ fn native_hiding_does_not_interrupt_a_pending_press_or_open_menu() -> Result<()>
             id: "test-app".into(),
             at: POINT::default(),
             draggable: false,
+            escape_down: false,
         });
         assert!(app.on_release()?.is_none());
         assert!(unsafe {
@@ -495,6 +498,7 @@ fn native_hiding_does_not_interrupt_a_pending_press_or_open_menu() -> Result<()>
             id: "test-app".into(),
             at: POINT::default(),
             draggable: false,
+            escape_down: false,
         });
         app.cancel_drag()?;
         assert!(unsafe {

@@ -627,6 +627,9 @@ struct Press {
     id: String,
     at: POINT,
     draggable: bool,
+    /// Whether Escape was already held when the button went down. A stuck
+    /// Escape key must not turn every click into a cancelled drag.
+    escape_down: bool,
 }
 
 struct Dragging {

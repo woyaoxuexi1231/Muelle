@@ -22,7 +22,7 @@ use windows::Win32::{
 use super::{
     App, DRAG_TIMER, DROP_RUN, Dragging, DropAction, HIDE_DELAY_MS, HIDE_TIMER, MERGE_SIDE,
     Outside, REMOVE_DISTANCE, Role, SPRING_DELAY_MS, SPRING_TIMER,
-    input::{group_is_foreground, primary_button_down},
+    input::{escape_cancels_drag, group_is_foreground, primary_button_down},
     preferences::{explorer_id, save_settings},
     window_of,
 };
@@ -600,7 +600,8 @@ impl App {
                 GetAsyncKeyState(i32::from(VK_ESCAPE.0)) < 0,
             )
         };
-        if escape {
+        let escape_at_press = self.press.as_ref().is_some_and(|press| press.escape_down);
+        if escape_cancels_drag(escape, escape_at_press) {
             self.cancel_drag()?;
         } else if !down {
             // Button-up may still be queued. Resolve the release once here;
