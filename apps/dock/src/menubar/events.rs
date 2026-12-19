@@ -457,6 +457,7 @@ impl MenuBar {
                 let _ = launcher::open_from("taskmgr.exe", origin);
             }
             Some(Action::HiddenIcons) => launcher::toggle_hidden_icons(anchor),
+            Some(Action::TrayOverflow) => {} // Opened outside the app borrow.
             Some(Action::InputLanguage) => {} // Opened outside the app borrow.
             // Windows' own pages list which apps use each device.
             Some(Action::Microphone) => {

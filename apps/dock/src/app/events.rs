@@ -248,6 +248,17 @@ fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option
                 look: crate::appearance::menu_bar(),
             }));
         }
+        // Tray icons that did not fit: Muelle's own icon list, never the
+        // native Windows overflow flyout.
+        if let Some((anchor, icons)) = bar.tray_overflow_at(x, y) {
+            bar.dismiss_island(&gfx)?;
+            return Ok(Some(Outside::TrayOverflow {
+                gfx: gfx.clone(),
+                anchor,
+                look: crate::appearance::menu_bar(),
+                icons,
+            }));
+        }
         // Muelle's own control center, drawn like the other status menus.
         if let Some((kind @ StatusMenu::ControlCenter, anchor)) = bar.status_menu_at(x, y) {
             bar.dismiss_island(&gfx)?;

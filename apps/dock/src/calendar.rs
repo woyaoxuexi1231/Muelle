@@ -80,6 +80,7 @@ enum Hit {
     Prev,
     Next,
     Today,
+    Notifications,
     Day { year: i32, month: u32, day: u32, in_month: bool },
 }
 
@@ -96,6 +97,7 @@ struct Calendar<'a> {
     hits: Vec<(windows::Win32::Foundation::RECT, Hit)>,
     hover: ShapeVisual,
     hover_geom: CompositionRoundedRectangleGeometry,
+    open_notifications: bool,
 }
 
 fn weekday_of(year: i32, month: u32, day: u32) -> u32 {
@@ -359,8 +361,9 @@ impl Calendar<'_> {
             }
         }
 
-        // Footer: today's full date on the left, the clock on the right.
-        let line_y = px(HEIGHT - 46.0);
+        // Footer: a "通知中心" button (restores notification access that the
+        // clock click used to provide), today's date, and the clock.
+        let line_y = px(HEIGHT - 48.0);
         menu::add_sprite(
             &children,
             c.CreateColorBrushWithColor(if self.dark {
@@ -374,19 +377,50 @@ impl Calendar<'_> {
             width - px(PAD) * 2.0,
             scale.max(1.0).floor(),
         )?;
+        let notice_label = gfx.text_brush_sized("通知中心", scale, 12.0, false, ink)?;
+        let btn_w = notice_label.width + px(18.0);
+        let btn_h = px(24.0);
+        let btn_x = px(PAD);
+        let btn_y = px(HEIGHT - 36.0);
+        add_round_shape(
+            &children,
+            btn_x,
+            btn_y,
+            btn_w,
+            btn_h,
+            px(8.0),
+            button_fill,
+        )?;
+        menu::add_sprite(
+            &children,
+            notice_label.brush.cast()?,
+            btn_x + (btn_w - notice_label.width) / 2.0,
+            btn_y + (btn_h - notice_label.height) / 2.0,
+            notice_label.width,
+            notice_label.height,
+        )?;
+        self.hits.push((
+            windows::Win32::Foundation::RECT {
+                left: btn_x as i32,
+                top: btn_y as i32,
+                right: (btn_x + btn_w) as i32,
+                bottom: (btn_y + btn_h) as i32,
+            },
+            Hit::Notifications,
+        ));
         let date_text = format!(
-            "{}年{}月{}日 {}",
-            self.today.year,
+            "{}月{}日 {}",
             self.today.month,
             self.today.day,
             WEEKDAYS_LONG[self.today.weekday as usize % 7]
         );
         let date_brush = gfx.text_brush_sized(&date_text, scale, 12.0, false, ink)?;
+        let date_x = btn_x + btn_w + px(12.0);
         menu::add_sprite(
             &children,
             date_brush.brush.cast()?,
-            px(PAD),
-            px(HEIGHT - 28.0),
+            date_x,
+            px(HEIGHT - 32.0),
             date_brush.width,
             date_brush.height,
         )?;
@@ -396,11 +430,10 @@ impl Calendar<'_> {
             &children,
             time_brush.brush.cast()?,
             width - px(PAD) - time_brush.width,
-            px(HEIGHT - 28.0),
+            px(HEIGHT - 32.0),
             time_brush.width,
             time_brush.height,
-        )?;
-        let _ = height;
+        )?;        let _ = height;
         Ok(())
     }
 
@@ -449,6 +482,10 @@ impl Calendar<'_> {
 
     fn click(&mut self, hit: Option<Hit>) -> Result<bool> {
         match hit {
+            Some(Hit::Notifications) => {
+                self.open_notifications = true;
+                return Ok(false);
+            }
             Some(Hit::Prev) => {
                 if self.month == 1 {
                     self.month = 12;
@@ -504,9 +541,13 @@ fn local_today() -> Today {
 /// Shows the calendar below `anchor` (the centre of the clock on the bar).
 /// Runs a modal loop that keeps dispatching other windows' messages so the
 /// dock stays alive.
-pub fn show(gfx: &Gfx, owner: windows::Win32::Foundation::HWND, anchor: windows::Win32::Foundation::POINT, look: Look) {
-    if let Err(error) = run(gfx, owner, anchor, look) {
-        muelle_shell::log::line(&format!("calendario: {error:#}"));
+pub fn show(gfx: &Gfx, owner: windows::Win32::Foundation::HWND, anchor: windows::Win32::Foundation::POINT, look: Look) -> bool {
+    match run(gfx, owner, anchor, look) {
+        Ok(open_notifications) => open_notifications,
+        Err(error) => {
+            muelle_shell::log::line(&format!("calendario: {error:#}"));
+            false
+        }
     }
 }
 
@@ -515,7 +556,7 @@ fn run(
     owner: windows::Win32::Foundation::HWND,
     anchor: windows::Win32::Foundation::POINT,
     look: Look,
-) -> Result<()> {
+) -> Result<bool> {
     let scale = muelle_shell::system::monitor_at(anchor)
         .map(|monitor| monitor.scale)
         .unwrap_or_else(|| {
@@ -597,6 +638,7 @@ fn run(
         hits: Vec::new(),
         hover: hover.clone(),
         hover_geom,
+        open_notifications: false,
     };
     calendar.rebuild()?;
 
@@ -664,7 +706,9 @@ fn run(
                     if !inside {
                         break;
                     }
-                    calendar.click(hit)?;
+                    if !calendar.click(hit)? {
+                        break;
+                    }
                     calendar.set_hover(calendar.hit_at(x, y));
                 }
             }
@@ -699,5 +743,5 @@ fn run(
             let _ = SetForegroundWindow(previous);
         }
     }
-    Ok(())
+    Ok(calendar.open_notifications)
 }

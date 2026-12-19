@@ -49,4 +49,33 @@ impl MenuBar {
                 ))
             })
     }
+
+    /// The tray-overflow chevron under `x`, `y` on the bar, with the icons
+    /// that did not fit on the bar and where Muelle's own overflow menu hangs.
+    pub fn tray_overflow_at(&self, x: f32, y: f32) -> Option<(POINT, Vec<crate::tray::Icon>)> {
+        if y < 0.0 || y >= HEIGHT * self.look.as_ref().map_or(1.0, |look| look.scale) {
+            return None;
+        }
+        self.zones
+            .iter()
+            .find(|(left, right, action)| {
+                x >= *left && x < *right && *action == Action::TrayOverflow
+            })
+            .map(|(left, right, _)| {
+                (
+                    POINT {
+                        x: self.bounds.left + ((left + right) * 0.5) as i32,
+                        y: self.bounds.bottom + (6.0 * self.scale).round() as i32,
+                    },
+                    self.tray_overflow.clone(),
+                )
+            })
+    }
+
+    /// Runs a tray icon from Muelle's own overflow list.
+    pub fn invoke_tray(&self, id: u64, context: bool) {
+        if let Some(tray) = &self.tray {
+            tray.invoke(id, context);
+        }
+    }
 }

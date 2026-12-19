@@ -260,6 +260,8 @@ enum Action {
     Widgets,
     HiddenIcons,
     TrayIcon(u64),
+    /// Tray icons that did not fit on the bar: opens Muelle's own icon list.
+    TrayOverflow,
     InputLanguage,
     Microphone,
     Camera,
@@ -875,6 +877,8 @@ pub struct MenuBar {
     look: Option<Look>,
     tray: Option<tray::Watch>,
     tray_registry: Option<RegistryWatch>,
+    /// Tray icons that did not fit on the bar, shown in the overflow menu.
+    tray_overflow: Vec<tray::Icon>,
     /// Clickable spans, in window pixels.
     zones: Vec<(f32, f32, Action)>,
     visible: bool,

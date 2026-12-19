@@ -463,8 +463,52 @@ impl MenuBar {
         if let Some(language) = &look.input {
             items.push((gfx.input_brush(language, size, ink)?, Action::InputLanguage));
         }
-        for icon in look.tray.icons().iter().rev() {
-            let side = (15.0 * size).round();
+        // Tray icons: show them all when they fit. If there are more than the
+        // bar can hold, keep as many as fit and put the rest behind Muelle's
+        // own overflow chevron, which opens a drawn icon list (never Windows'
+        // native overflow flyout). The app name and left side are never covered.
+        self.tray_overflow.clear();
+        let side = (15.0 * size).round();
+        let tray_step = side + gap;
+        let mut tail_items: Vec<(LabelBrush, Action)> = Vec::new();
+        if status.buttons.task_view {
+            tail_items.push((symbol(&[(glyph::TASK_VIEW, 1.0)])?, Action::TaskView));
+        }
+        if status.buttons.widgets {
+            tail_items.push((symbol(&[(glyph::WIDGETS, 1.0)])?, Action::Widgets));
+        }
+        let right_start = width - px(SIDE_MARGIN);
+        let left_limit = left_end + px(ITEM_GAP);
+        let label_extra = |item_index: usize| -> f32 {
+            let mut extra = 0.0;
+            for (idx, label) in battery_label.iter().chain(accessory_labels.iter()) {
+                if *idx == item_index {
+                    extra += label.width + (6.0 * size).round();
+                }
+            }
+            extra
+        };
+        let mut fixed = 0.0;
+        for (index, (item, _)) in items.iter().enumerate() {
+            fixed += label_extra(index) + item.width + gap;
+        }
+        for (item, _) in &tail_items {
+            fixed += item.width + gap;
+        }
+        let available_tray = right_start - left_limit - fixed;
+        let tray_icons = look.tray.icons();
+        let all_fit = (tray_icons.len() as f32) * tray_step <= available_tray + gap;
+        let visible_count = if all_fit {
+            tray_icons.len()
+        } else {
+            let slots = ((available_tray + gap) / tray_step).floor().max(0.0) as usize;
+            // One slot is the overflow chevron itself.
+            slots.saturating_sub(1).min(tray_icons.len().saturating_sub(1))
+        };
+        if !all_fit {
+            self.tray_overflow = tray_icons[visible_count..].to_vec();
+        }
+        for icon in tray_icons[..visible_count].iter().rev() {
             items.push((
                 LabelBrush {
                     brush: gfx.icon_brush(&icon.image, side as u32)?,
@@ -474,15 +518,13 @@ impl MenuBar {
                 Action::TrayIcon(icon.id),
             ));
         }
-        // Every tray icon is promoted to the visible tray (see tray::registry),
-        // so the bar shows them all directly and has no overflow chevron.
-        if status.buttons.task_view {
-            items.push((symbol(&[(glyph::TASK_VIEW, 1.0)])?, Action::TaskView));
+        if !all_fit {
+            items.push((
+                symbol(&[(glyph::HIDDEN_ICONS, 1.0)])?,
+                Action::TrayOverflow,
+            ));
         }
-        if status.buttons.widgets {
-            items.push((symbol(&[(glyph::WIDGETS, 1.0)])?, Action::Widgets));
-        }
-        let mut speaker = None;
+        items.extend(tail_items);        let mut speaker = None;
         for (index, (item, action)) in items.iter().enumerate() {
             let zone_right = right;
             if let Some((_, label)) = battery_label

@@ -522,6 +522,13 @@ pub(crate) enum Outside {
         look: crate::appearance::Look,
         kind: crate::menubar::StatusMenu,
     },
+    /// Tray icons that did not fit on the bar: Muelle's own icon list.
+    TrayOverflow {
+        gfx: Gfx,
+        anchor: POINT,
+        look: crate::appearance::Look,
+        icons: Vec<crate::tray::Icon>,
+    },
     QuitDock,
     OpenSettings {
         page: crate::shell_work::SettingsPage,

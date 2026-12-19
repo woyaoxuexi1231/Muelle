@@ -153,6 +153,7 @@ impl MenuBar {
             window_source: 0,
             window_color: None,
             look: None,
+            tray_overflow: Vec::new(),
             zones: Vec::new(),
             visible: true,
             auto_hide,

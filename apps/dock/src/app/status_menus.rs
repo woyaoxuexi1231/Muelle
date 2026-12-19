@@ -43,7 +43,16 @@ pub(super) fn battery_has_menu() -> bool {
 
 pub(super) fn show(gfx: &Gfx, anchor: POINT, look: crate::appearance::Look, kind: StatusMenu) {
     if kind == StatusMenu::Calendar {
-        crate::calendar::show(gfx, main_window(), anchor, look);
+        with_app("abrir menú de estado", |app| {
+            app.menu_open = true;
+            app.suspend_companion();
+            Ok(())
+        });
+        let notifications = crate::calendar::show(gfx, main_window(), anchor, look);
+        with_app("cerrar menú de estado", App::after_menu);
+        if notifications {
+            muelle_shell::launcher::open_notifications();
+        }
         return;
     }
     let mut networks: Vec<wifi::Network> = Vec::new();
