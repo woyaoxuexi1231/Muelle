@@ -271,6 +271,7 @@ pub fn run() -> Result<()> {
             None,
         )?;
         let (visual, target) = create_visual_surface(&gfx, false)?;
+        crate::stage::set_dock_visual(visual.0 as isize);
 
         muelle_shell::log::line("inicio: configuración y servicios de Windows");
         muelle_config::migrate_legacy_folder();
@@ -358,6 +359,9 @@ pub fn run() -> Result<()> {
             menubar: None,
             dock_mirrors: Vec::new(),
             desktop_corner: None,
+            screen_corners: None,
+            window_corners: crate::window_corners::WindowCorners::default(),
+            stage_edges: None,
             edge_watch: None,
             dock_display,
             display_ids: Vec::new(),
@@ -524,6 +528,14 @@ pub fn run() -> Result<()> {
         app.sync_break_timer();
         app.sync_taskband();
         app.sync_desktop_corner();
+        app.sync_screen_corners();
+        // SAFETY: `input` is the dock's live UI window on this thread.
+        let _ = windows::Win32::UI::WindowsAndMessaging::SetTimer(
+            Some(input),
+            super::WINDOW_CORNER_TIMER,
+            super::WINDOW_CORNER_MS,
+            None,
+        );
         // The day's greeting, or a new version's celebration; and again
         // after an unlock (see `on_session_change`).
         app.arm_welcome();

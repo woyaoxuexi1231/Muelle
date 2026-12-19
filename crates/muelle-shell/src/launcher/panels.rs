@@ -2,6 +2,8 @@
 //! the display it is opened from. Uses the Dock's existing WinEvents; no
 //! hooks, timers or background threads are added.
 use std::{
+    mem::size_of,
+    ptr,
     sync::{
         Mutex,
         atomic::{AtomicBool, AtomicIsize, Ordering},
@@ -10,6 +12,11 @@ use std::{
 };
 use windows::Win32::{
     Foundation::{HWND, LPARAM, RECT},
+    Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GetDC, HGDIOBJ, ReleaseDC, SelectObject,
+    },
+    Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow},
     UI::{
         HiDpi::{
             DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -453,6 +460,98 @@ pub fn follow_panel(window: HWND) {
     }
 }
 
+/// The visible part of a shell panel inside its window, in window-local pixels.
+/// Shared hosts such as `ControlCenterWindow` span far more than the card they
+/// show (the card hangs at the host's bottom right, the rest is transparent).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Content {
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+}
+
+/// Renders the window into a memory bitmap and returns the bounding box of its
+/// non-black pixels. `None` when the capture fails or fills the whole window
+/// (a normal, tightly sized flyout).
+fn visible_content(window: HWND, size: (i32, i32)) -> Option<Content> {
+    let (width, height) = size;
+    if width <= 0 || height <= 0 || width > 8192 || height > 8192 {
+        return None;
+    }
+    // SAFETY: every GDI object made here is released before returning; the DIB
+    // pixels stay valid while the bitmap is selected into our memory DC.
+    unsafe {
+        let screen_dc = GetDC(None);
+        if screen_dc.is_invalid() {
+            return None;
+        }
+        let mem_dc = CreateCompatibleDC(Some(screen_dc));
+        if mem_dc.is_invalid() {
+            ReleaseDC(None, screen_dc);
+            return None;
+        }
+        let mut info = BITMAPINFO::default();
+        info.bmiHeader = BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height, // top-down rows
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        };
+        let mut bits: *mut core::ffi::c_void = ptr::null_mut();
+        let Ok(dib) = CreateDIBSection(Some(screen_dc), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+        else {
+            let _ = DeleteDC(mem_dc);
+            ReleaseDC(None, screen_dc);
+            return None;
+        };
+        let old = SelectObject(mem_dc, HGDIOBJ(dib.0));
+        let captured = PrintWindow(window, mem_dc, PRINT_WINDOW_FLAGS(2)).as_bool(); // PW_RENDERFULLCONTENT
+        let mut found: Option<Content> = None;
+        if captured && !bits.is_null() {
+            let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), (width * height) as usize);
+            let (mut min_x, mut min_y) = (width, height);
+            let (mut max_x, mut max_y) = (-1i32, -1i32);
+            for (index, &pixel) in pixels.iter().enumerate() {
+                // 32bpp BI_RGB is BGRA in memory; the transparent host area is black.
+                let b = pixel & 0xFF;
+                let g = (pixel >> 8) & 0xFF;
+                let r = (pixel >> 16) & 0xFF;
+                if r + g + b > 12 {
+                    let x = (index as i32) % width;
+                    let y = (index as i32) / width;
+                    min_x = min_x.min(x);
+                    max_x = max_x.max(x);
+                    min_y = min_y.min(y);
+                    max_y = max_y.max(y);
+                }
+            }
+            if max_x >= min_x && max_y >= min_y {
+                let content_width = max_x - min_x + 1;
+                let content_height = max_y - min_y + 1;
+                // A capture covering nearly the whole window is just a normal
+                // panel: the window itself is already the visible content.
+                if content_width < width * 97 / 100 || content_height < height * 97 / 100 {
+                    found = Some(Content {
+                        left: min_x,
+                        top: min_y,
+                        width: content_width,
+                        height: content_height,
+                    });
+                }
+            }
+        }
+        SelectObject(mem_dc, old);
+        let _ = DeleteObject(HGDIOBJ(dib.0));
+        let _ = DeleteDC(mem_dc);
+        ReleaseDC(None, screen_dc);
+        found
+    }
+}
+
 fn place(window: HWND, origin: Origin) -> windows::core::Result<()> {
     let _dpi = PhysicalCoordinates::new();
     let Some(monitor) = crate::system::monitor_at(windows::Win32::Foundation::POINT {
@@ -471,20 +570,31 @@ fn place(window: HWND, origin: Origin) -> windows::core::Result<()> {
         right: monitor.work_right,
         bottom: monitor.work_bottom,
     };
+    let size = (rect.right - rect.left, rect.bottom - rect.top);
+    // Place the panel's visible card, not the whole host window: shared shell
+    // hosts are taller than their content, so clamping the host by its top
+    // pushed the card down under the dock.
+    let content = visible_content(window, size).unwrap_or(Content {
+        left: 0,
+        top: 0,
+        width: size.0,
+        height: size.1,
+    });
     let at = position(
         area,
-        (rect.right - rect.left, rect.bottom - rect.top),
+        (content.width, content.height),
         (origin.x, origin.y),
         (6.0 * monitor.scale).round() as i32,
     );
-    if (rect.left, rect.top) != at {
+    let target = (at.0 - content.left, at.1 - content.top);
+    if (rect.left, rect.top) != target {
         // Never activate, resize, reparent or change the panel's z-order/style.
         unsafe {
             SetWindowPos(
                 window,
                 None,
-                at.0,
-                at.1,
+                target.0,
+                target.1,
                 0,
                 0,
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,

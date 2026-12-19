@@ -307,6 +307,12 @@ const BREAK_CHECK_MS: u32 = 60_000;
 const STAND_IN_TIMER: usize = 25;
 const STAND_IN_DELAY_MS: u32 = 100;
 const DRAG_POLL_MS: u32 = 16;
+/// Re-asserts the screen-corner masks above the rest of the topmost stack.
+const SCREEN_CORNER_TIMER: usize = 26;
+const SCREEN_CORNER_MS: u32 = 1000;
+/// Follows the foreground maximized window and draws rounded corners on it.
+const WINDOW_CORNER_TIMER: usize = 27;
+const WINDOW_CORNER_MS: u32 = 120;
 
 /// Screen-edge strip that reveals a hidden dock, in physical pixels.
 const REVEAL_STRIP: i32 = 2;
@@ -920,6 +926,12 @@ pub(crate) struct App {
     dock_mirrors: Vec<mirrors::DockMirror>,
     /// Bottom-right corner hit target that toggles Show Desktop (issue #211).
     desktop_corner: Option<crate::desktop_corner::DesktopCorner>,
+    /// Rounded screen-corner masks drawn by the dock itself.
+    screen_corners: Option<crate::screen_corners::ScreenCorners>,
+    /// Rounded corner masks painted over the foreground maximized window.
+    window_corners: crate::window_corners::WindowCorners,
+    /// Side gutters that keep the maximized stage inset from the screen edges.
+    stage_edges: Option<crate::stage::StageEdges>,
     edge_watch: Option<EdgeWatch>,
     /// The display a hiding dock was last brought to by resting the pointer
     /// on its edge, as its screen rectangle. Forgotten when the displays

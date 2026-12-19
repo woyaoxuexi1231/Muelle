@@ -319,7 +319,9 @@ impl App {
             crate::recovery::graphics_error(&error);
             muelle_shell::log::line(&format!("actualización de la barra superior: {error:#}"));
         }
-        self.refresh_dock()
+        let result = self.refresh_dock();
+        self.raise_screen_corners();
+        result
     }
 
     /// The dock alone, without redrawing the menu bar: moving the dock to
@@ -710,6 +712,7 @@ impl App {
         }
         self.sync_dock_mirrors(screen)?;
         self.sync_desktop_corner();
+        self.sync_screen_corners();
         Ok(())
     }
 
@@ -750,6 +753,7 @@ impl App {
         )
         .is_ok()
         {
+            self.raise_screen_corners();
             return Ok(());
         }
         place(self.visual, &stage.window_zone, visible)?;
@@ -758,6 +762,7 @@ impl App {
         if let Some(corner) = &self.desktop_corner {
             corner.raise();
         }
+        self.raise_screen_corners();
         Ok(())
     }
 

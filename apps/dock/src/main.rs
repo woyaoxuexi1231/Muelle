@@ -37,12 +37,15 @@ mod multi_window_view;
 mod overlays;
 mod recovery;
 mod scene;
+mod screen_corners;
 mod search_worker;
 mod shell_work;
 mod strings;
 mod thumbnails;
 use muelle_shell::tiles;
+mod stage;
 mod tray;
+mod window_corners;
 mod usage;
 mod weather;
 

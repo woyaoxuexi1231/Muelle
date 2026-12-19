@@ -35,9 +35,10 @@ use super::{
     HSHELL_WINDOWCREATED, HSHELL_WINDOWDESTROYED, LAST_FRONT, LEAVE_TIMER, MASCOT_TIMER,
     MENU_BAR_START, Outside, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC,
     PBT_POWERSETTINGCHANGE, PINS_CHANGED, PINS_DELAY_MS, PINS_TIMER, PREVIEW_TIMER,
-    REFRESH_DELAY_MS, REFRESH_TIMER, SHELL_HOOK, SPI_SETWORKAREA, SPRING_TIMER, STAND_IN_TIMER,
+    REFRESH_DELAY_MS, REFRESH_TIMER, SCREEN_CORNER_TIMER, SHELL_HOOK, SPI_SETWORKAREA, SPRING_TIMER, STAND_IN_TIMER,
     START_FROM_KEY, SWITCHER_TIMER, SYNC_DELAY_MS, SYNC_TIMER, TASKBAR_CREATED, TASKBAR_DELAY_MS,
     TASKBAR_PREFS_CHANGED, TASKBAR_TAKEN, TASKBAR_TIMER, TRIM_TIMER, UPDATE_TIMER, WELCOME_TIMER,
+    WINDOW_CORNER_TIMER,
     WM_MOUSELEAVE, WM_POWERBROADCAST, app_busy,
     feedback::query_bin_in_background,
     lifecycle::{is_tracked, main_window},
@@ -247,6 +248,26 @@ fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option
                 look: crate::appearance::menu_bar(),
             }));
         }
+        // Muelle's own control center, drawn like the other status menus.
+        if let Some((kind @ StatusMenu::ControlCenter, anchor)) = bar.status_menu_at(x, y) {
+            bar.dismiss_island(&gfx)?;
+            return Ok(Some(Outside::StatusMenu {
+                gfx: gfx.clone(),
+                anchor,
+                look: crate::appearance::menu_bar(),
+                kind,
+            }));
+        }
+        // Muelle's own Wi-Fi list, drawn like the other status menus.
+        if let Some((kind @ StatusMenu::Network, anchor)) = bar.status_menu_at(x, y) {
+            bar.dismiss_island(&gfx)?;
+            return Ok(Some(Outside::StatusMenu {
+                gfx: gfx.clone(),
+                anchor,
+                look: crate::appearance::menu_bar(),
+                kind,
+            }));
+        }
         // The battery's power modes, as macOS's battery menu.
         if let Some((kind @ StatusMenu::Power, anchor)) = bar.status_menu_at(x, y)
             && super::status_menus::battery_has_menu()
@@ -307,7 +328,10 @@ fn context_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Opti
         }
         // The speaker's devices, and the battery's power modes.
         if let Some((kind, anchor)) = bar.status_menu_at(x, y)
-            && (kind == StatusMenu::Sound || super::status_menus::battery_has_menu())
+            && match kind {
+                StatusMenu::Sound | StatusMenu::Network | StatusMenu::ControlCenter => true,
+                StatusMenu::Power => super::status_menus::battery_has_menu(),
+            }
         {
             bar.dismiss_island(&gfx)?;
             return Ok(Some(Outside::StatusMenu {
@@ -1113,6 +1137,14 @@ pub(super) unsafe extern "system" fn wndproc(
                 Ok(())
             });
         }
+        WM_TIMER if w.0 == SCREEN_CORNER_TIMER => with_app("esquinas redondeadas", |app| {
+            app.raise_screen_corners();
+            Ok(())
+        }),
+        WM_TIMER if w.0 == WINDOW_CORNER_TIMER => with_app("esquinas de ventana", |app| {
+            app.window_corners.tick();
+            Ok(())
+        }),
         WM_TIMER if [REFRESH_TIMER, SYNC_TIMER, TASKBAR_TIMER].contains(&w.0) => {
             // SAFETY: `hwnd` is this live window on its owning UI thread.
             unsafe {

@@ -708,10 +708,23 @@ impl MenuBar {
             self.reset_surface()?;
         }
         // An auto-hiding or intelligent bar leaves the whole screen to the
-        // windows.
-        let strip = if self.reserves() { bar_height } else { 0 };
+        // windows. The reserved top strip spans the full monitor width and
+        // includes the gaps above and below the floating bar, so the middle
+        // stage starts below the rounded bar with a visible gap.
+        let gap = (crate::stage::GAP_LOGICAL * self.scale).round() as i32;
+        let strip = if self.reserves() {
+            bar_height + gap * 2
+        } else {
+            0
+        };
         if let Some(appbar) = &mut self.appbar {
-            appbar.reserve(Edge::Top, bounds, strip);
+            let monitor = RECT {
+                left: bounds.left - gap,
+                top: bounds.top - gap,
+                right: bounds.right + gap,
+                bottom: bounds.bottom + gap,
+            };
+            appbar.reserve(Edge::Top, monitor, strip);
         }
         // Hidden, the bar keeps no window on screen, not even a thin strip:
         // a strip along the top edge took the clicks meant for the close
@@ -819,6 +832,9 @@ impl MenuBar {
             }
         }
         edge_watch::set_menu_bar(self.hwnd, (self.visible && hidden).then_some(bounds));
+        // The bar just re-asserted itself topmost; keep the rounded screen
+        // corners above it.
+        crate::screen_corners::raise_above();
         self.release_music_if_hidden();
         self.sync_outside_click_hook()
     }
@@ -862,6 +878,7 @@ impl MenuBar {
             )?;
         }
         self.placed_window = Some((target_rect, true));
+        crate::screen_corners::raise_above();
         Ok(())
     }
 

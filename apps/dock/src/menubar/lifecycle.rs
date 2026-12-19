@@ -325,9 +325,11 @@ impl MenuBar {
     /// The row of screen pixels just below the bar, where a maximized window
     /// starts. `None` while a popup of the bar covers it.
     pub fn tint_row(&self, screen: RECT, scale: f32) -> Option<i32> {
+        // Below the floating bar and its gap, on the first row of the stage.
+        let gap = (crate::stage::GAP_LOGICAL * scale).round() as i32;
         self.panel
             .is_none()
-            .then(|| screen.top + Self::strip_height(scale) + 2)
+            .then(|| screen.top + gap + Self::strip_height(scale) + gap + 2)
     }
 
     /// Takes `color`, read from the window `source`; `None` returns the bar

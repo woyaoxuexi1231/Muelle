@@ -13,6 +13,10 @@ pub enum StatusMenu {
     Sound,
     /// The power mode.
     Power,
+    /// Muelle's own list of Wi-Fi networks.
+    Network,
+    /// Muelle's own control center in place of Windows quick settings.
+    ControlCenter,
 }
 
 impl MenuBar {
@@ -29,6 +33,8 @@ impl MenuBar {
                 let menu = match action {
                     Action::Sound => StatusMenu::Sound,
                     Action::Power => StatusMenu::Power,
+                    Action::Network => StatusMenu::Network,
+                    Action::QuickSettings => StatusMenu::ControlCenter,
                     _ => return None,
                 };
                 Some((

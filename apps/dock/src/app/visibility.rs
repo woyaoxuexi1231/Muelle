@@ -838,6 +838,59 @@ impl App {
         }
     }
 
+    /// Keeps the rounded screen-corner masks on the primary display, hidden
+    /// while a full-screen app covers it (same rule as the Show Desktop corner).
+    pub(super) fn sync_screen_corners(&mut self) {
+        let Some(monitor) = primary_monitor() else {
+            return;
+        };
+        // The middle stage is the work area: keep its left/right gutters
+        // reserved so maximized windows sit inside the rounded stage.
+        match &mut self.stage_edges {
+            Some(edges) => edges.ensure(monitor.screen, monitor.scale),
+            None => match crate::stage::StageEdges::create(monitor.screen, monitor.scale) {
+                Ok(edges) => self.stage_edges = Some(edges),
+                Err(error) => {
+                    muelle_shell::log::line(&format!("stage edges: {error:#}"));
+                }
+            },
+        }
+        if self.screen_corners.is_none() {
+            match crate::screen_corners::ScreenCorners::create() {
+                Ok(corners) => self.screen_corners = Some(corners),
+                Err(error) => {
+                    muelle_shell::log::line(&format!("esquinas redondeadas: {error:#}"));
+                    return;
+                }
+            }
+            // SAFETY: `self.input` is this live window on its UI thread; a
+            // periodic topmost nudge keeps the masks above Muelle's own stack.
+            unsafe {
+                let _ = SetTimer(
+                    Some(self.input),
+                    super::SCREEN_CORNER_TIMER,
+                    super::SCREEN_CORNER_MS,
+                    None,
+                );
+            }
+        }
+        let fullscreen = tracker::foreground_is_fullscreen(monitor.screen)
+            || tracker::display_is_fullscreen(monitor.screen);
+        if let Some(corners) = &mut self.screen_corners
+            && let Err(error) = corners.sync(monitor.screen, monitor.scale, !fullscreen)
+        {
+            muelle_shell::log::line(&format!("esquinas redondeadas: {error:#}"));
+        }
+        self.raise_screen_corners();
+    }
+
+    /// Re-asserts the screen-corner masks above the rest of the topmost stack.
+    pub(super) fn raise_screen_corners(&self) {
+        if let Some(corners) = &self.screen_corners {
+            corners.raise();
+        }
+    }
+
     pub(super) fn on_appbar_notice(&mut self, notice: usize) -> Result<()> {
         match notice {
             // Windows notifications may be missing or unreliable, so use them

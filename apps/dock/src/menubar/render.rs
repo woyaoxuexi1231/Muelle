@@ -156,8 +156,18 @@ impl MenuBar {
         let c = &gfx.compositor;
         let scale = look.scale;
         let px = |logical: f32| (logical * scale).round();
-        let screen = look.screen;
-        let (width, height) = ((screen.right - screen.left) as f32, px(HEIGHT));
+        let height = px(HEIGHT);
+        // Float the bar: inset from the screen edges so the wallpaper shows
+        // around the rounded capsule, like a dock at the top.
+        let gap = px(crate::stage::GAP_LOGICAL) as i32;
+        let full = look.screen;
+        let screen = RECT {
+            left: full.left + gap,
+            top: full.top + gap,
+            right: full.right - gap,
+            bottom: full.top + gap + height as i32,
+        };
+        let width = (screen.right - screen.left) as f32;
         let panel_bottom = height + px(PANEL_GAP) + px(look.panel_height());
         let visual_height = if look.panel.is_some() {
             panel_bottom + px(PANEL_SHADOW_MARGIN)
@@ -189,6 +199,16 @@ impl MenuBar {
                 X: width,
                 Y: height,
             })?;
+            let outline = c.CreateRoundedRectangleGeometry()?;
+            outline.SetSize(Vector2 {
+                X: width,
+                Y: height,
+            })?;
+            outline.SetCornerRadius(Vector2 {
+                X: height / 2.0,
+                Y: height / 2.0,
+            })?;
+            fill.SetClip(&c.CreateGeometricClipWithGeometry(&outline)?)?;
             fill.SetBrush(brush)?;
             layers.InsertAtTop(&fill)?;
         }
@@ -977,7 +997,14 @@ impl MenuBar {
                     };
                     self.usage_anchors = anchors
                         .into_iter()
-                        .map(|(provider, x)| (provider, look.screen.left + (span.left + x) as i32))
+                        .map(|(provider, x)| {
+                            (
+                                provider,
+                                look.screen.left
+                                    + px(crate::stage::GAP_LOGICAL) as i32
+                                    + (span.left + x) as i32,
+                            )
+                        })
                         .collect();
                 }
             }
