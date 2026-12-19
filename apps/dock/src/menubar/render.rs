@@ -57,6 +57,7 @@ impl MenuBar {
         &self,
         gfx: &Gfx,
         look: &Look,
+        ink: Ink,
         shown: MenuBarIcon,
         side: f32,
         open: bool,
@@ -64,10 +65,9 @@ impl MenuBar {
     ) -> Result<ContainerVisual> {
         let c = &gfx.compositor;
         let scale = look.scale;
-        let ink = if look.light {
-            rgba(0, 0, 0, 220)
-        } else {
-            rgba(255, 255, 255, 240)
+        let ink_color = match ink {
+            Ink::Dark => rgba(0, 0, 0, 220),
+            Ink::Light => rgba(255, 255, 255, 240),
         };
         let middle = Vector3::new(side / 2.0, side / 2.0, 0.0);
         let icon = c.CreateContainerVisual()?;
@@ -88,7 +88,7 @@ impl MenuBar {
                             square,
                             square,
                             0.0,
-                            ink,
+                            ink_color,
                             None,
                         )?;
                     }
@@ -103,8 +103,7 @@ impl MenuBar {
                 }
             }
             MenuBarIcon::Macos => {
-                let brush =
-                    gfx.macos_icon_brush(side, if look.light { Ink::Dark } else { Ink::Light })?;
+                let brush = gfx.macos_icon_brush(side, ink)?;
                 add_visual(c, &parts, &brush.cast()?, 0.0, 0.0, side, side)?;
             }
             MenuBarIcon::Custom => {
@@ -124,7 +123,7 @@ impl MenuBar {
                     side,
                     side / 2.0,
                     rgba(0, 0, 0, 0),
-                    Some(ink),
+                    Some(ink_color),
                 )?;
                 // A line thicker than a border's, kept inside the circle.
                 outline.SetOffset(Vector2::new(line / 2.0, line / 2.0))?;
@@ -136,7 +135,7 @@ impl MenuBar {
                     .SetStrokeThickness(line)?;
                 // Solid while open: a disc that grows from its middle.
                 let (disc, _) =
-                    retained_rounded_box(c, &parts, 0.0, 0.0, side, side, side / 2.0, ink, None)?;
+                    retained_rounded_box(c, &parts, 0.0, 0.0, side, side, side / 2.0, ink_color, None)?;
                 disc.SetCenterPoint(middle)?;
                 let rest = if open { 1.0 } else { 0.0 };
                 disc.SetScale(Vector3::new(rest, rest, 1.0))?;
@@ -174,7 +173,8 @@ impl MenuBar {
         } else {
             height
         };
-        let ink = if look.light { Ink::Dark } else { Ink::Light };
+        let left_ink = look.ink_in(0.0, px(80.0));
+        let right_ink = look.ink_in((width - px(420.0)).max(0.0), width);
 
         let root = c.CreateContainerVisual()?;
         root.SetSize(Vector2 {
@@ -274,7 +274,7 @@ impl MenuBar {
                 .is_some_and(|old| old.held == Some(Action::SystemMenu));
             let moves = open != was_open && system::animations_enabled();
             let top = ((height - side) / 2.0).round();
-            let icon = self.menu_icon(gfx, look, shown, side, open, moves)?;
+            let icon = self.menu_icon(gfx, look, left_ink, shown, side, open, moves)?;
             icon.SetOffset(Vector3::new(left_end, top, 0.0))?;
             layers.InsertAtTop(&icon)?;
             self.icon_center = Some((left_end + side / 2.0, top + side / 2.0));
@@ -285,14 +285,21 @@ impl MenuBar {
             }
         }
         if !look.app_name.is_empty() {
-            let name = gfx.text_brush_fitted(
+            let fitted = px(220.0).min(width * 0.22);
+            let probe = gfx.text_brush_fitted(
                 &look.app_name,
                 scale,
                 13.0,
                 true,
-                ink,
-                px(220.0).min(width * 0.22),
+                left_ink,
+                fitted,
             )?;
+            let name_ink = look.ink_in(left_end, left_end + probe.width);
+            let name = if name_ink == left_ink {
+                probe
+            } else {
+                gfx.text_brush_fitted(&look.app_name, scale, 13.0, true, name_ink, fitted)?
+            };
             // Centring the line box leaves the letters low, under the tall
             // ascent of Segoe UI: this centres the capitals on the icon.
             let visual = place(&layers, &name, left_end, px(NAME_LIFT))?;
@@ -303,9 +310,10 @@ impl MenuBar {
         }
 
         if let Some(lines) = &look.monitor {
+            let monitor_ink = look.ink_in(left_end, (left_end + px(180.0)).min(width));
             let brushes = lines
                 .iter()
-                .map(|line| gfx.text_brush_sized(line, scale, MONITOR_FONT, false, ink))
+                .map(|line| gfx.text_brush_sized(line, scale, MONITOR_FONT, false, monitor_ink))
                 .collect::<Result<Vec<_>>>()?;
             if self.monitor_widths.0 != scale {
                 self.monitor_widths = (scale, [0.0; 2]);
@@ -349,6 +357,7 @@ impl MenuBar {
 
         // Right side, from the edge inward.
         let mut right = width - px(SIDE_MARGIN);
+        let ink = right_ink;
         let status = look.status;
         // One chosen size for everything here, text included.
         let size = scale * f32::from(look.widgets.icon_size) / 15.0;

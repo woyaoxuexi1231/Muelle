@@ -31,6 +31,12 @@ impl App {
         let wanted = self.config.menu_bar_window_tint
             && !self.config.menu_bar_auto_hide
             && !self.config.menu_bar_smart_hide;
+        if let Some(monitor) = primary_monitor()
+            && let Some(bar) = &mut self.menubar
+        {
+            let luma = bar.sample_backdrop(monitor.screen, monitor.scale);
+            bar.set_backdrop_luma(&self.gfx, luma)?;
+        }
         let Some(bar) = &mut self.menubar else {
             return Ok(());
         };

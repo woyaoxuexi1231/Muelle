@@ -45,6 +45,9 @@ impl App {
         if let Some(popup) = &self.weather.popup {
             popup.refresh_backdrops(&self.gfx)?;
         }
+        // Wallpaper/theme changes alter the glass behind the top bar; resample
+        // its contrast profile once the backdrop has repainted.
+        self.schedule_bar_tint();
         Ok(())
     }
 

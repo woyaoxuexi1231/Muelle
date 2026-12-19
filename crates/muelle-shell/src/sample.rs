@@ -9,6 +9,28 @@ use windows::Win32::Graphics::Gdi::{
 /// `None` if Windows does not give the pixels (locked session, for one).
 #[must_use]
 pub fn row_color(x: i32, y: i32, width: i32) -> Option<[u8; 3]> {
+    let pixels = row_pixels(x, y, width)?;
+    dominant(&pixels)
+}
+
+/// Per-pixel luma `(299r + 587g + 114b) / 1000` of a screen row, left to right.
+/// Used to pick dark or light ink separately for different parts of a glass bar
+/// over a wallpaper that can vary across its width.
+#[must_use]
+pub fn row_luma(x: i32, y: i32, width: i32) -> Option<Vec<u8>> {
+    let pixels = row_pixels(x, y, width)?;
+    Some(
+        pixels
+            .into_iter()
+            .map(|pixel| {
+                let [b, g, r, _] = pixel.to_le_bytes();
+                ((299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000) as u8
+            })
+            .collect(),
+    )
+}
+
+fn row_pixels(x: i32, y: i32, width: i32) -> Option<Vec<u32>> {
     let len = usize::try_from(width).ok().filter(|len| *len > 0)?;
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
@@ -31,21 +53,20 @@ pub fn row_color(x: i32, y: i32, width: i32) -> Option<[u8; 3]> {
         }
         let memory = CreateCompatibleDC(Some(screen));
         let mut bits = std::ptr::null_mut();
-        let color = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+        let pixels = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0)
             .ok()
             .and_then(|bitmap| {
                 let previous = SelectObject(memory, bitmap.into());
                 let copied = BitBlt(memory, 0, 0, width, 1, Some(screen), x, y, SRCCOPY).is_ok();
-                let color = (copied && !bits.is_null())
-                    .then(|| dominant(std::slice::from_raw_parts(bits.cast::<u32>(), len)))
-                    .flatten();
+                let pixels = (copied && !bits.is_null())
+                    .then(|| std::slice::from_raw_parts(bits.cast::<u32>(), len).to_vec());
                 SelectObject(memory, previous);
                 let _ = DeleteObject(bitmap.into());
-                color
+                pixels
             });
         let _ = DeleteDC(memory);
         ReleaseDC(None, screen);
-        color
+        pixels
     }
 }
 

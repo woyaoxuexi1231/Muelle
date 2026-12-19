@@ -704,6 +704,7 @@ impl MenuBar {
             light: tint.map_or(appearance.light, muelle_shell::sample::is_light),
             glass: appearance.glass,
             tint,
+            backdrop: self.backdrop.clone(),
             app_name: self.app_name.clone(),
             dim_app: !self.mirrors.is_empty()
                 && self

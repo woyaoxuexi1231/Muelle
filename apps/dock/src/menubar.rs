@@ -76,7 +76,7 @@ use crate::{
     accessories,
     appearance::{self, Glass, Material},
     bluetooth,
-    gfx::Gfx,
+    gfx::{Gfx, Ink},
     mascot,
     media::{self, Control as MediaControl, Track},
     scene::Theme,
@@ -382,6 +382,9 @@ struct Look {
     app_name: String,
     /// The colour of the maximized window under the bar, while tinting.
     tint: Option<[u8; 3]>,
+    /// Luma of the bar's own glass backdrop across its width (0..255, binned),
+    /// sampled from the screen's padding rows. `None` falls back to `light`.
+    backdrop: Option<Arc<[u8]>>,
     /// The app in front is on another display: its name shows dimmed here,
     /// as macOS does on the menu bars of the other displays.
     dim_app: bool,
@@ -464,6 +467,34 @@ fn accessory_readings(snapshot: &AccessorySnapshot) -> [Option<AccessoryReading>
 }
 
 impl Look {
+    fn base_ink(&self) -> Ink {
+        if self.light { Ink::Dark } else { Ink::Light }
+    }
+
+    /// Ink that keeps text/glyphs readable over the glass background under
+    /// `left..right` (capsule-local pixels), preferring the sampled backdrop
+    /// luma and falling back to the bar theme when none is available.
+    fn ink_in(&self, left: f32, right: f32) -> Ink {
+        let Some(backdrop) = &self.backdrop else {
+            return self.base_ink();
+        };
+        if backdrop.is_empty() {
+            return self.base_ink();
+        }
+        let gap = (crate::stage::GAP_LOGICAL * self.scale).round();
+        let width = ((self.screen.right - self.screen.left) as f32 - 2.0 * gap).max(1.0);
+        let bins = backdrop.len() as f32;
+        let first = ((left.clamp(0.0, width) / width) * bins).floor() as usize;
+        let last = (((right.clamp(0.0, width) / width) * bins).ceil() as usize)
+            .max(first + 1)
+            .min(backdrop.len());
+        let first = first.min(backdrop.len() - 1);
+        let slice = &backdrop[first..last.max(first + 1)];
+        let sum: u32 = slice.iter().map(|value| u32::from(*value)).sum();
+        let mean = sum as f32 / slice.len() as f32;
+        if mean >= 125.0 { Ink::Dark } else { Ink::Light }
+    }
+
     fn popup_theme(&self) -> Theme {
         Theme::for_popup_look(appearance::Look {
             material: self.material,
@@ -976,6 +1007,8 @@ pub struct MenuBar {
     /// The maximized window the bar takes its colour from, and that colour.
     window_source: isize,
     window_color: Option<[u8; 3]>,
+    /// Luma bins of the bar's glass backdrop, for local ink contrast.
+    backdrop: Option<Arc<[u8]>>,
     visual_height: i32,
     triggers_span: Span,
     /// The AI capsules apart from the island; empty without them.

@@ -5,12 +5,13 @@ use anyhow::Result;
 use muelle_shell::{
     app_badges::ToastSummary,
     appbar::AppBar,
+    sample,
     status::{self, AudioWatch, Network, NetworkWatch, Privacy, TaskbarButtons},
     system,
     watch::RegistryWatch,
 };
 use std::{
-    sync::atomic::Ordering,
+    sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 use windows::{
@@ -152,6 +153,7 @@ impl MenuBar {
             app_name: String::new(),
             window_source: 0,
             window_color: None,
+            backdrop: None,
             look: None,
             tray_overflow: Vec::new(),
             zones: Vec::new(),
@@ -346,6 +348,68 @@ impl MenuBar {
             return Ok(());
         }
         self.window_color = color;
+        self.refresh(gfx)
+    }
+
+    /// Samples the bar's own visible glass padding rows into a horizontal luma
+    /// profile. The padding is free of text and icons, so the screen shows the
+    /// actual blurred backdrop even over a multi-colour wallpaper.
+    pub fn sample_backdrop(&self, screen: RECT, scale: f32) -> Option<Vec<u8>> {
+        let gap = (crate::stage::GAP_LOGICAL * scale).round() as i32;
+        let height = Self::strip_height(scale);
+        let width = (screen.right - screen.left) - 2 * gap;
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+        let inset = (6.0 * scale).round().max(2.0) as i32;
+        let x = screen.left + gap;
+        let top_row = screen.top + gap + inset;
+        let bottom_row = screen.top + gap + height - inset;
+        let top = sample::row_luma(x, top_row, width)?;
+        let bottom = sample::row_luma(x, bottom_row, width).unwrap_or_else(|| top.clone());
+        const BINS: usize = 192;
+        let mut raw = Vec::with_capacity(BINS);
+        for bin in 0..BINS {
+            let start = bin * top.len() / BINS;
+            let end = ((bin + 1) * top.len() / BINS).max(start + 1).min(top.len());
+            let sum: u32 = top[start..end]
+                .iter()
+                .chain(bottom[start..end].iter())
+                .map(|value| u32::from(*value))
+                .sum();
+            raw.push((sum / (2 * (end - start) as u32)) as u8);
+        }
+        // Light horizontal smoothing matches the glass blur and avoids
+        // flicker between dark and light ink on noisy wallpaper.
+        let mut profile = Vec::with_capacity(BINS);
+        for index in 0..BINS {
+            let start = index.saturating_sub(2);
+            let end = (index + 3).min(BINS);
+            let sum: u32 = raw[start..end].iter().map(|value| u32::from(*value)).sum();
+            profile.push((sum / (end - start) as u32) as u8);
+        }
+        Some(profile)
+    }
+
+    /// Stores a freshly sampled backdrop profile; redraws only when it moved
+    /// enough to change contrast decisions.
+    pub fn set_backdrop_luma(&mut self, gfx: &Gfx, luma: Option<Vec<u8>>) -> Result<()> {
+        let next = luma.map(Arc::<[u8]>::from);
+        let changed = match (&self.backdrop, &next) {
+            (Some(old), Some(new)) => {
+                old.len() != new.len()
+                    || old
+                        .iter()
+                        .zip(new.iter())
+                        .any(|(a, b)| a.abs_diff(*b) > 4)
+            }
+            (None, None) => false,
+            _ => true,
+        };
+        if !changed {
+            return Ok(());
+        }
+        self.backdrop = next;
         self.refresh(gfx)
     }
 
@@ -551,14 +615,19 @@ impl MenuBar {
 
     /// Draws the primary bar's `look` on this copy's display.
     pub(super) fn follow(&mut self, gfx: &Gfx, primary: &Look, active: Option<RECT>) -> Result<()> {
-        let Some(mirror) = &mut self.mirror else {
+        let Some(display) = self.mirror.as_ref().map(|mirror| mirror.display) else {
             return Ok(());
         };
-        let display = mirror.display;
         let Some(monitor) = system::monitor_at(POINT {
             x: display.left + (display.right - display.left) / 2,
             y: display.top + (display.bottom - display.top) / 2,
         }) else {
+            return Ok(());
+        };
+        let backdrop = self
+            .sample_backdrop(monitor.screen, monitor.scale)
+            .map(Arc::from);
+        let Some(mirror) = &mut self.mirror else {
             return Ok(());
         };
         let mut look = primary.clone();
@@ -567,6 +636,7 @@ impl MenuBar {
         // The window under the primary bar says nothing about this display.
         look.tint = None;
         look.light = crate::appearance::menu_bar().light;
+        look.backdrop = backdrop;
         // Its own popup, if open there, and its own pressed button.
         look.panel = self.panel;
         look.held = self.held;
