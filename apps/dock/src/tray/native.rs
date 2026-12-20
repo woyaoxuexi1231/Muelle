@@ -49,13 +49,6 @@ pub(super) struct Button {
     pub name: String,
 }
 
-impl Button {
-    /// Fresh accessible name/tooltip text without rebuilding the UIA cache.
-    pub(super) fn current_name(&self) -> Option<String> {
-        // SAFETY: UIA element belongs to this MTA worker and stays alive here.
-        unsafe { self.element.CurrentName().ok().map(|name| name.to_string()) }
-    }
-}
 
 impl Client {
     pub fn new(sender: Signal) -> windows::core::Result<Self> {

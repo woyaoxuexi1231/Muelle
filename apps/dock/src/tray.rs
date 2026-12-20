@@ -29,11 +29,6 @@ use windows::Win32::{
     UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow, PostMessageW},
 };
 
-/// Fast refresh catches flashing tray icons without a full UIA/registry scan.
-const LIVE_POLL: Duration = Duration::from_millis(250);
-/// Lightweight UIA name poll keeps hover tooltip text fresh without registry scans.
-const NAME_POLL: Duration = Duration::from_secs(1);
-
 #[derive(Clone)]
 pub struct Icon {
     pub id: u64,
@@ -106,8 +101,6 @@ impl Watch {
                 }
                 if let Ok(mut client) = native::Client::new(events) {
                     let mut live_buttons: HashMap<u64, native::Button> = HashMap::new();
-                    let mut icon_names: HashMap<u64, String> = HashMap::new();
-                    let mut last_name_poll = Instant::now();
                     let mut last_scan = Instant::now() - Duration::from_secs(1);
                     let mut retry = None;
                     while !stop.load(Ordering::Acquire) {
@@ -117,32 +110,9 @@ impl Watch {
                                 Err(RecvTimeoutError::Timeout) => Command::Refresh,
                                 Err(RecvTimeoutError::Disconnected) => break,
                             },
-                            None => match receiver.recv_timeout(LIVE_POLL) {
+                            None => match receiver.recv() {
                                 Ok(command) => command,
-                                Err(RecvTimeoutError::Timeout) => {
-                                    // Flashing tray icons change their pixels
-                                    // without structure/registry events; sample
-                                    // the live taskbar paint cheaply.
-                                    refresh_live_icons(
-                                        &live_buttons,
-                                        &icon_names,
-                                        &output,
-                                        &window,
-                                        message,
-                                    );
-                                    if last_name_poll.elapsed() >= NAME_POLL {
-                                        last_name_poll = Instant::now();
-                                        refresh_live_names(
-                                            &live_buttons,
-                                            &mut icon_names,
-                                            &output,
-                                            &window,
-                                            message,
-                                        );
-                                    }
-                                    continue;
-                                }
-                                Err(RecvTimeoutError::Disconnected) => break,
+                                Err(_) => break,
                             },
                         };
                         if stop.load(Ordering::Acquire) {
@@ -236,14 +206,6 @@ impl Watch {
                             for button in &buttons {
                                 let id = live_button_id(button.rect);
                                 next_buttons.insert(id, button.clone());
-                                let name = if !button.name.trim().is_empty() {
-                                    button.name.clone()
-                                } else if let Some(name) = registry_names.get(&id) {
-                                    name.clone()
-                                } else {
-                                    String::new()
-                                };
-                                icon_names.insert(id, name);
                                 if let Command::Invoke(wanted, context) = command
                                     && wanted == id
                                     && let Err(error) = native::Client::invoke(button, context)
@@ -410,96 +372,6 @@ impl Drop for Watch {
 }
 
 
-/// Fast path for flashing tray icons: re-capture the live taskbar paint and
-/// update the icon images without a UIA/registry/EnumWindows scan.
-fn refresh_live_icons(
-    live_buttons: &HashMap<u64, native::Button>,
-    names: &HashMap<u64, String>,
-    output: &Arc<Mutex<Snapshot>>,
-    window: &Arc<AtomicIsize>,
-    message: u32,
-) {
-    if live_buttons.is_empty() {
-        return;
-    }
-    let old = output.lock().map(|s| s.clone()).unwrap_or_default();
-    let buttons: Vec<native::Button> = live_buttons.values().cloned().collect();
-    let Some(icons) = fallback::live_icons(&buttons, &old, names) else {
-        return;
-    };
-    let changed = icons.len() != old.icons().len()
-        || icons.iter().zip(old.icons()).any(|(a, b)| {
-            a.id != b.id || a.name != b.name || !Arc::ptr_eq(&a.image, &b.image)
-        });
-    if !changed {
-        return;
-    }
-    if let Ok(mut state) = output.lock() {
-        *state = Snapshot(Arc::new(icons));
-    }
-    let hwnd = window.load(Ordering::Acquire);
-    if hwnd != 0 {
-        // SAFETY: Target is cleared before Watch drops. Posting only.
-        unsafe {
-            let _ = PostMessageW(Some(HWND(hwnd as _)), message, WPARAM(0), LPARAM(0));
-        }
-    }
-}
-
-/// Lightweight periodic UIA Name poll: updates hover-tooltip text (and unread
-/// titles some apps expose) without the heavy registry/EnumWindows scan.
-fn refresh_live_names(
-    live_buttons: &HashMap<u64, native::Button>,
-    names: &mut HashMap<u64, String>,
-    output: &Arc<Mutex<Snapshot>>,
-    window: &Arc<AtomicIsize>,
-    message: u32,
-) {
-    let mut changed = false;
-    for (id, button) in live_buttons {
-        let Some(name) = button.current_name() else {
-            continue;
-        };
-        if !name.trim().is_empty() && names.get(id).map(String::as_str) != Some(name.as_str()) {
-            names.insert(*id, name);
-            changed = true;
-        }
-    }
-    if !changed {
-        return;
-    }
-    let old = output.lock().map(|s| s.clone()).unwrap_or_default();
-    let icons: Vec<Icon> = old
-        .icons()
-        .iter()
-        .map(|icon| Icon {
-            id: icon.id,
-            name: names
-                .get(&icon.id)
-                .cloned()
-                .unwrap_or_else(|| icon.name.clone()),
-            image: icon.image.clone(),
-            png: icon.png.clone(),
-        })
-        .collect();
-    if icons.len() != old.icons().len()
-        || icons
-            .iter()
-            .zip(old.icons())
-            .any(|(a, b)| a.name != b.name || !Arc::ptr_eq(&a.image, &b.image))
-    {
-        if let Ok(mut state) = output.lock() {
-            *state = Snapshot(Arc::new(icons));
-        }
-        let hwnd = window.load(Ordering::Acquire);
-        if hwnd != 0 {
-            // SAFETY: Target is cleared before Watch drops. Posting only.
-            unsafe {
-                let _ = PostMessageW(Some(HWND(hwnd as _)), message, WPARAM(0), LPARAM(0));
-            }
-        }
-    }
-}
 fn live_button_id(rect: windows::Win32::Foundation::RECT) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
     for value in [rect.left, rect.top, rect.right, rect.bottom] {

@@ -35,8 +35,9 @@ use windows::{
 
 const CORNER_CLASS: windows::core::PCWSTR = w!("MuelleScreenCorner");
 
-/// Logical corner radius at 96 DPI (the Roundly default).
-const RADIUS_LOGICAL: f32 = 28.0;
+/// Match the three-zone shell radius so screen corners and stage corners
+/// share the same angle.
+const RADIUS_LOGICAL: f32 = super::stage::STAGE_RADIUS_LOGICAL;
 
 const CORNER_EX_STYLE: WINDOW_EX_STYLE = WINDOW_EX_STYLE(
     WS_EX_LAYERED.0
