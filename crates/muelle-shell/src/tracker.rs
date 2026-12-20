@@ -639,7 +639,13 @@ fn is_shell_overlay_host(image: &str) -> bool {
     let system = image
         .get(..11)
         .is_some_and(|root| root.eq_ignore_ascii_case(r"C:\Windows\"));
-    system && HOSTS.iter().any(|host| name.eq_ignore_ascii_case(host))
+    if system && HOSTS.iter().any(|host| name.eq_ignore_ascii_case(host)) {
+        return true;
+    }
+    // Screen-capture overlays take the foreground and cover the whole display
+    // but must never hide the dock/bar during a screenshot.
+    const CAPTURE: [&str; 3] = ["SnippingTool.exe", "ScreenClippingHost.exe", "ScreenSketch.exe"];
+    CAPTURE.iter().any(|host| name.eq_ignore_ascii_case(host))
 }
 
 /// Muelle's full-screen launcher, which runs in a process of its own and keeps
@@ -656,10 +662,17 @@ pub fn is_launcher(hwnd: HWND) -> bool {
 fn fullscreen_owner_chain(mut hwnd: HWND, screen: RECT) -> bool {
     // A player's floating playback controls can take focus while their owner
     // stays full screen. Follow only that owner chain, never unrelated windows.
+    // Tool/click-through/no-activate overlays (screen-capture overlays such as
+    // the Snipping Tool, on-screen widgets, floating controls) are not a
+    // fullscreen app by themselves, though their owner may still be one.
     // SAFETY: Read-only queries; bound traversal even if a window changes owners.
     unsafe {
         for _ in 0..16 {
-            if IsWindowVisible(hwnd).as_bool()
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            let overlay =
+                ex & (WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0) != 0;
+            if !overlay
+                && IsWindowVisible(hwnd).as_bool()
                 && !IsIconic(hwnd).as_bool()
                 && !is_cloaked(hwnd)
                 && fills_screen(hwnd, screen)

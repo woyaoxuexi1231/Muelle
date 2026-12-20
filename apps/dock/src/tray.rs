@@ -14,7 +14,7 @@ pub fn registry_path() -> windows::core::PCWSTR {
 
 use muelle_shell::icons::IconImage;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicIsize, Ordering},
@@ -198,109 +198,116 @@ impl Watch {
                                 }
                             }
                         }
-                        if let Some(live) = fallback::live_icons(&buttons, &old, &registry_names) {
-                            // Primary source: the live taskbar paint gives current
-                            // colours, updated NIM_MODIFY icons, and icons whose
-                            // registry records cannot be located at all.
-                            for button in &buttons {
-                                let id = live_button_id(button.rect);
-                                next_buttons.insert(id, button.clone());
-                                if let Command::Invoke(wanted, context) = command
-                                    && wanted == id
-                                    && let Err(error) = native::Client::invoke(button, context)
-                                {
-                                    muelle_shell::log::line(&format!(
-                                        "bandeja: acción no disponible ({:?})",
-                                        error.code()
-                                    ));
-                                }
+                        // Primary source: the shell's registry IconSnapshot
+                        // PNGs carry exact alpha and sharp pixels, unlike a
+                        // chroma-keyed crop of the taskbar paint. Pair each
+                        // live UIA button with its registry record by
+                        // location; only unmatched buttons fall back to the
+                        // live PrintWindow paint.
+                        let all_records = records;
+                        let located: Vec<(usize, windows::Win32::Foundation::RECT)> =
+                            all_records
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(index, record)| {
+                                    let rect = registry::location(record, &owners)?;
+                                    Some((index, rect))
+                                })
+                                .collect();
+                        let center = |rect: windows::Win32::Foundation::RECT| {
+                            (
+                                (rect.left + rect.right) as i64,
+                                (rect.top + rect.bottom) as i64,
+                            )
+                        };
+                        let mut used = vec![false; all_records.len()];
+                        let mut matched_live: HashSet<u64> = HashSet::new();
+                        for button in &buttons {
+                            let button_center = center(button.rect);
+                            let mut candidates: Vec<usize> = located
+                                .iter()
+                                .filter(|&&(index, rect)| {
+                                    !used[index] && native::contains(button.rect, rect)
+                                })
+                                .map(|&(index, _)| index)
+                                .collect();
+                            if candidates.is_empty() {
+                                continue;
                             }
-                            icons = live.into_iter().map(|icon| (0, icon)).collect();
-                        } else {
-                            // Fallback when PrintWindow cannot render the taskbar:
-                            // pair live buttons with registry records by location.
-                            let all_records = records;
-                            let located: Vec<(usize, windows::Win32::Foundation::RECT)> =
-                                all_records
+                            candidates.sort_by_key(|&index| {
+                                let (_, rect) = located
                                     .iter()
-                                    .enumerate()
-                                    .filter_map(|(index, record)| {
-                                        let rect = registry::location(record, &owners)?;
-                                        Some((index, rect))
-                                    })
-                                    .collect();
-                            let center = |rect: windows::Win32::Foundation::RECT| {
-                                (
-                                    (rect.left + rect.right) as i64,
-                                    (rect.top + rect.bottom) as i64,
-                                )
+                                    .find(|(candidate, _)| *candidate == index)
+                                    .expect("candidate came from located");
+                                let (cx, cy) = center(*rect);
+                                let dx = cx - button_center.0;
+                                let dy = cy - button_center.1;
+                                dx * dx + dy * dy
+                            });
+                            let Some(&index) = candidates.iter().find(|&&index| {
+                                registry::snapshot(all_records[index].id).is_some()
+                            }) else {
+                                continue;
                             };
-                            let mut used = vec![false; all_records.len()];
-                            for button in &buttons {
-                                let button_center = center(button.rect);
-                                let mut candidates: Vec<usize> = located
-                                    .iter()
-                                    .filter(|&&(index, rect)| {
-                                        !used[index] && native::contains(button.rect, rect)
-                                    })
-                                    .map(|&(index, _)| index)
-                                    .collect();
-                                if candidates.is_empty() {
+                            let record = &all_records[index];
+                            let png = registry::snapshot(record.id)
+                                .expect("snapshot checked just above");
+                            let previous = old
+                                .icons()
+                                .iter()
+                                .find(|i| i.id == record.id && i.png.as_ref() == png);
+                            let image = previous
+                                .map(|i| i.image.clone())
+                                .or_else(|| decode(&png).map(Arc::new));
+                            let Some(image) = image else {
+                                continue;
+                            };
+                            used[index] = true;
+                            matched_live.insert(live_button_id(button.rect));
+                            next_buttons.insert(record.id, button.clone());
+                            icons.push((
+                                button.rect.left,
+                                Icon {
+                                    id: record.id,
+                                    name: display_name(button, record),
+                                    image,
+                                    png: previous
+                                        .map_or_else(|| Arc::from(png), |i| i.png.clone()),
+                                },
+                            ));
+                        }
+                        let has_unmatched = buttons
+                            .iter()
+                            .any(|button| !matched_live.contains(&live_button_id(button.rect)));
+                        if has_unmatched
+                            && let Some(live) =
+                                fallback::live_icons(&buttons, &old, &registry_names)
+                        {
+                            for icon in live {
+                                if matched_live.contains(&icon.id) {
                                     continue;
                                 }
-                                candidates.sort_by_key(|&index| {
-                                    let (_, rect) = located
-                                        .iter()
-                                        .find(|(candidate, _)| *candidate == index)
-                                        .expect("candidate came from located");
-                                    let (cx, cy) = center(*rect);
-                                    let dx = cx - button_center.0;
-                                    let dy = cy - button_center.1;
-                                    dx * dx + dy * dy
-                                });
-                                let Some(&index) = candidates.iter().find(|&&index| {
-                                    registry::snapshot(all_records[index].id).is_some()
-                                }) else {
-                                    continue;
-                                };
-                                used[index] = true;
-                                let record = &all_records[index];
-                                let png = registry::snapshot(record.id)
-                                    .expect("snapshot checked just above");
-                                next_buttons.insert(record.id, button.clone());
-                                if let Command::Invoke(id, context) = command
-                                    && candidates
-                                        .iter()
-                                        .any(|&candidate| all_records[candidate].id == id)
-                                    && let Err(error) = native::Client::invoke(button, context)
-                                {
-                                    muelle_shell::log::line(&format!(
-                                        "bandeja: acción no disponible ({:?})",
-                                        error.code()
-                                    ));
-                                }
-                                let previous = old
-                                    .icons()
+                                let Some(button) = buttons
                                     .iter()
-                                    .find(|i| i.id == record.id && i.png.as_ref() == png);
-                                let image = previous
-                                    .map(|i| i.image.clone())
-                                    .or_else(|| decode(&png).map(Arc::new));
-                                let Some(image) = image else {
+                                    .find(|button| live_button_id(button.rect) == icon.id)
+                                else {
                                     continue;
                                 };
-                                icons.push((
-                                    button.rect.left,
-                                    Icon {
-                                        id: record.id,
-                                        name: display_name(button, record),
-                                        image,
-                                        png: previous
-                                            .map_or_else(|| Arc::from(png), |i| i.png.clone()),
-                                    },
-                                ));
+                                let left = button.rect.left;
+                                next_buttons.insert(icon.id, button.clone());
+                                icons.push((left, icon));
                             }
-                        }                        live_buttons = next_buttons;
+                        }
+                        if let Command::Invoke(wanted, context) = command
+                            && let Some(button) = next_buttons.get(&wanted)
+                            && let Err(error) = native::Client::invoke(button, context)
+                        {
+                            muelle_shell::log::line(&format!(
+                                "bandeja: acción no disponible ({:?})",
+                                error.code()
+                            ));
+                        }
+                        live_buttons = next_buttons;
                         icons.sort_by_key(|(left, _)| *left);
                         let icons: Vec<_> = icons.into_iter().map(|(_, i)| i).collect();
                         let changed = icons.len() != old.icons().len()
