@@ -836,7 +836,20 @@ fn scrolled_magnified(
     } else {
         0.0
     };
-    let shift = need_left - need_right;
+    let shift_mid = need_left - need_right;
+    // At the two ends of the scroll range one side is not scrollable any more:
+    // anchor that outermost icon so magnification never pushes it out of sight.
+    // Intermediate scroll positions have arrows on both sides, so only the
+    // symmetric correction is needed. Blend smoothly to avoid jumps.
+    let scroll_max = (middle_layout.width - (clip_right - clip_left)).max(0.0);
+    let zone = (magnifier.max_growth() * 1.5).max(64.0);
+    let w_start = (1.0 - scroll / zone).clamp(0.0, 1.0);
+    let w_end = (1.0 - (scroll_max - scroll) / zone).clamp(0.0, 1.0);
+    let shift = if w_start + w_end > 1.0 {
+        (need_left * w_start - need_right * w_end) / (w_start + w_end)
+    } else {
+        need_left * w_start - need_right * w_end + shift_mid * (1.0 - w_start - w_end)
+    };
     if shift != 0.0 {
         for rect in &mut mapped {
             rect.x += shift;
@@ -851,6 +864,7 @@ fn scrolled_magnified(
         left: 0.0,
         right: layout.width,
         rects,
+        shift,
     }
 }
 

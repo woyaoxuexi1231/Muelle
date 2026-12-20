@@ -468,8 +468,8 @@ impl App {
         // Each arrow owns a dedicated block at its end of the scrolling middle
         // region; the glyph is centered inside it and a clear gap separates the
         // block from the icon viewport.
-        let arrow_w = px(32.0);
-        let arrow_pad = px(8.0);
+        let arrow_w = px(24.0);
+        let arrow_pad = px(2.0);
         let available_width = available.round();
         // Keep the dock visually compact: a horizontal dock never stretches
         // wider than 84% of the screen; beyond that the middle strip scrolls.

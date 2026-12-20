@@ -42,6 +42,10 @@ pub struct Magnified {
     /// Right glass edge; expansion extends outward from the resting width.
     pub right: f32,
     pub rects: Vec<Rect>,
+    /// Extra uniform translation (physical px) already baked into the
+    /// scrolling middle icons' `rects`; the renderer applies it once to the
+    /// scrolled container instead of moving every icon visual individually.
+    pub shift: f32,
 }
 
 impl Magnified {
@@ -102,6 +106,7 @@ pub fn magnify(layout: &Layout, cursor: f32, amount: f32, magnifier: &Magnifier)
         left: shift_left + centering,
         right: layout.width + shift_right + centering,
         rects,
+        shift: 0.0,
     }
 }
 

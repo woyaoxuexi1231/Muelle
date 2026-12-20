@@ -7,7 +7,10 @@
 #[path = "scene/material_tests.rs"]
 mod material_tests;
 
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use anyhow::Result;
 use muelle_core::{
@@ -1622,6 +1625,20 @@ fn slot_layer(
     Ok(content.Children()?)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct SlotPaint {
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    opacity: f32,
+    indicator: bool,
+    dragging: bool,
+    removing: bool,
+    ghost: bool,
+    snap: bool,
+}
+
 pub struct Scene {
     pub root: ContainerVisual,
     frame: DockFrame,
@@ -1665,7 +1682,19 @@ pub struct Scene {
     scroll_arrows: Option<(Label, Label)>,
     width: f32,
     arrow_w: f32,
+    /// Inner content container of the clipped scrolling strip. It is the
+    /// direct parent of the scrolling slots/badges/indicators, so a uniform
+    /// scroll shift can be applied with one transform instead of touching
+    /// every icon visual.
     scroll_layer: Option<(ContainerVisual, usize, usize)>,
+    /// Last applied transform per slot: unchanged slots skip composition calls.
+    applied_slots: RefCell<Vec<Option<SlotPaint>>>,
+    /// Last applied uniform shift of the scrolling strip content.
+    scroll_shift_applied: Cell<f32>,
+    /// Last applied glass plate geometry (dock glass is static during hover).
+    shown_plate: Cell<Option<(f32, f32, f32, f32)>>,
+    /// Slot whose hover label is currently visible.
+    shown_label: Cell<Option<usize>>,
     arrow_left_x: f32,
     arrow_right_x: f32,
 }
@@ -1687,7 +1716,14 @@ impl Scene {
 
     /// Where the slot is drawn now, along the dock, in dock coordinates.
     pub fn slot_along(&self, index: usize) -> Option<f32> {
-        let offset = self.slots.get(index)?.Offset().ok()?;
+        let mut offset = self.slots.get(index)?.Offset().ok()?;
+        if self
+            .scroll_layer
+            .as_ref()
+            .is_some_and(|(_, first, last)| index >= *first && index < *last)
+        {
+            offset.X += self.scroll_shift_applied.get();
+        }
         let size = self.slots.get(index)?.Size().ok()?;
         // The box's top-left maps from a different dock corner on each edge;
         // its centre maps from its centre on all of them.
@@ -1793,8 +1829,10 @@ impl Scene {
             geometry.SetSize(v2(clip.width, clip.height))?;
             geometry.SetOffset(v2(clip.x, clip.y))?;
             container.SetClip(&c.CreateGeometricClipWithGeometry(&geometry)?)?;
+            let inner = c.CreateContainerVisual()?;
+            container.Children()?.InsertAtTop(&inner)?;
             children.InsertAtTop(&container)?;
-            Some(container)
+            Some(inner)
         } else {
             None
         };
@@ -1907,6 +1945,10 @@ impl Scene {
             width: layout.width,
             arrow_w: if scroll_overflow { arrow_w } else { 0.0 },
             scroll_layer: scroll_layer.map(|container| (container, scroll_first, scroll_last)),
+            applied_slots: RefCell::new(vec![None; layout.slots.len()]),
+            scroll_shift_applied: Cell::new(0.0),
+            shown_plate: Cell::new(None),
+            shown_label: Cell::new(None),
             arrow_left_x: if scroll_overflow { arrow_left_x } else { 0.0 },
             arrow_right_x: if scroll_overflow { arrow_right_x } else { 0.0 },
         })
@@ -1944,6 +1986,7 @@ impl Scene {
                 *slot = Some((image, visual));
             }
         }
+        self.applied_slots.get_mut().fill(None);
         Ok(())
     }
 
@@ -1971,6 +2014,7 @@ impl Scene {
                 *slot = Some((badge, visual, drawn.width / drawn.height));
             }
         }
+        self.applied_slots.get_mut().fill(None);
         Ok(())
     }
 
@@ -2045,6 +2089,7 @@ impl Scene {
                 (None, None) => {}
             }
         }
+        self.applied_slots.get_mut().fill(None);
         Ok(())
     }
 
@@ -2060,6 +2105,7 @@ impl Scene {
                 badge.set_visible(on)?;
             }
         }
+        self.applied_slots.get_mut().fill(None);
         Ok(())
     }
 
@@ -2107,6 +2153,16 @@ impl Scene {
             right.visual.SetOffset(v3(fit(right_rect.x), fit(right_rect.y)))?;
             right.visual.SetOpacity(if right_on { 0.92 } else { 0.28 })?;
         }
+        // Scroll offset and edge-anchor correction are both a uniform
+        // translation of the whole scrolling strip: apply them once on the
+        // (fixed-clip-)parented inner container rather than per icon.
+        let strip_offset = state.shift - scroll;
+        if let Some((inner, _, _)) = &self.scroll_layer
+            && (self.scroll_shift_applied.get() - strip_offset).abs() > 0.01
+        {
+            inner.SetOffset(v3(strip_offset, 0.0))?;
+            self.scroll_shift_applied.set(strip_offset);
+        }
         apply_shimmer(self.shimmer.as_ref(), visible)?;
         self.raise(drag.map(|drag| drag.index))?;
         self.place_merge(target.and_then(|index| {
@@ -2122,61 +2178,111 @@ impl Scene {
             width: fit(state.right - state.left),
             height: self.height,
         });
-        let size = v2(plate.width, plate.height);
-        let offset = v3(plate.x, plate.y);
-        for frame in &self.frames {
-            frame.SetSize(size)?;
-            frame.SetOffset(offset)?;
-        }
-        self.outline.SetSize(size)?;
-        self.rim_geometry
-            .SetSize(v2(size.X - self.stroke, size.Y - self.stroke))?;
-        if let Some((bevel_geometry, inset)) = &self.bevel {
-            bevel_geometry.SetSize(v2(
-                (size.X - inset * 2.0).max(0.0),
-                (size.Y - inset * 2.0).max(0.0),
-            ))?;
+        let plate_key = (plate.x, plate.y, plate.width, plate.height);
+        if self.shown_plate.get() != Some(plate_key) {
+            let size = v2(plate.width, plate.height);
+            let offset = v3(plate.x, plate.y);
+            for frame in &self.frames {
+                frame.SetSize(size)?;
+                frame.SetOffset(offset)?;
+            }
+            self.outline.SetSize(size)?;
+            self.rim_geometry
+                .SetSize(v2(size.X - self.stroke, size.Y - self.stroke))?;
+            if let Some((bevel_geometry, inset)) = &self.bevel {
+                bevel_geometry.SetSize(v2(
+                    (size.X - inset * 2.0).max(0.0),
+                    (size.Y - inset * 2.0).max(0.0),
+                ))?;
+            }
+            self.shown_plate.set(Some(plate_key));
         }
 
+        let scroll_range = self.scroll_layer.as_ref().map(|(_, f, l)| (*f, *l));
+        let mut paints = self.applied_slots.borrow_mut();
         for (index, rect) in state.rects.iter().enumerate() {
+            let Rect {
+                x: raw_x,
+                y: raw_y,
+                width: raw_width,
+                height: raw_height,
+            } = *rect;
+            let dragged = drag.filter(|drag| drag.index == index);
+            let (dx, dy) = match dragged.filter(|drag| !drag.ghost) {
+                Some(drag) => (
+                    drag.center.0 - raw_width / 2.0,
+                    drag.center.1 - raw_height / 2.0,
+                ),
+                None => (raw_x, raw_y - lifts.get(index).copied().unwrap_or(0.0)),
+            };
+            let placed = place(Rect {
+                x: dx,
+                y: dy,
+                width: raw_width,
+                height: raw_height,
+            });
+            // Scrolling slots live inside the translated inner container, so
+            // their visual offsets carry only their local coordinates; labels
+            // live outside in window coordinates and use `placed` directly.
+            let in_scroll = scroll_range.is_some_and(|(first, last)| index >= first && index < last);
+            let local = if in_scroll {
+                Rect {
+                    x: placed.x - strip_offset,
+                    ..placed
+                }
+            } else {
+                placed
+            };
+            let opacity = match dragged {
+                Some(drag) if drag.removing => 0.55,
+                Some(drag) if drag.ghost => 0.35,
+                _ => 1.0,
+            };
+            let key = SlotPaint {
+                x: local.x,
+                y: local.y,
+                width: local.width,
+                height: local.height,
+                opacity,
+                indicator: dragged.is_none(),
+                dragging: dragged.is_some(),
+                removing: dragged.is_some_and(|drag| drag.removing),
+                ghost: dragged.is_some_and(|drag| drag.ghost),
+                snap,
+            };
+            if paints.get(index).copied().flatten() == Some(key) {
+                continue;
+            }
+            if paints.len() <= index {
+                paints.resize(index + 1, None);
+            }
+            paints[index] = Some(key);
+
             let Rect {
                 x,
                 y,
                 width,
                 height,
-            } = *rect;
-            let dragged = drag.filter(|drag| drag.index == index);
-            let (x, y) = match dragged.filter(|drag| !drag.ghost) {
-                Some(drag) => (drag.center.0 - width / 2.0, drag.center.1 - height / 2.0),
-                None => (x, y - lifts.get(index).copied().unwrap_or(0.0)),
-            };
+            } = local;
             // In dock coordinates up to here; from here on, in the window.
             let dot = place(Rect {
-                x: x + (width - self.indicator_size) / 2.0,
+                x: dx + (raw_width - self.indicator_size) / 2.0,
                 y: self.indicator_y,
                 width: self.indicator_size,
                 height: self.indicator_size,
             });
-            let Rect {
-                x,
-                y,
-                width,
-                height,
-            } = place(Rect {
-                x,
-                y,
-                width,
-                height,
-            });
+            let dot = if in_scroll {
+                Rect {
+                    x: dot.x - strip_offset,
+                    ..dot
+                }
+            } else {
+                dot
+            };
 
             if let Some(visual) = self.slots.get(index) {
                 visual.SetOffset(v3(fit(x), fit(y)))?;
                 visual.SetSize(v2(fit(width), fit(height)))?;
-                let opacity = match dragged {
-                    Some(drag) if drag.removing => 0.55,
-                    Some(drag) if drag.ghost => 0.35,
-                    _ => 1.0,
-                };
                 visual.SetOpacity(opacity)?;
             }
             if let Some(Some(badge)) = self.badges.get(index) {
@@ -2196,13 +2302,7 @@ impl Scene {
                 });
                 overlay.SetSize(v2(fit(badge.width), fit(badge.height)))?;
                 overlay.SetOffset(v3(fit(badge.x), fit(badge.y)))?;
-                overlay.SetOpacity(if dragged.is_some_and(|drag| drag.ghost) {
-                    0.35
-                } else if dragged.is_some_and(|drag| drag.removing) {
-                    0.55
-                } else {
-                    1.0
-                })?;
+                overlay.SetOpacity(opacity)?;
             }
             if let Some(Some((_, count, aspect))) = self.counts.get(index) {
                 // Where an overlay would go, as tall; a longer count grows
@@ -2216,13 +2316,7 @@ impl Scene {
                 let wide = corner.height * aspect;
                 count.SetSize(v2(fit(wide), fit(corner.height)))?;
                 count.SetOffset(v3(fit(corner.x + corner.width - wide), fit(corner.y)))?;
-                count.SetOpacity(if dragged.is_some_and(|drag| drag.ghost) {
-                    0.35
-                } else if dragged.is_some_and(|drag| drag.removing) {
-                    0.55
-                } else {
-                    1.0
-                })?;
+                count.SetOpacity(opacity)?;
             }
             if let Some(Some(bar)) = self.progress.get(index) {
                 bar.place(
@@ -2233,13 +2327,7 @@ impl Scene {
                         height,
                     },
                     self.scale,
-                    if dragged.is_some_and(|drag| drag.ghost) {
-                        0.35
-                    } else if dragged.is_some_and(|drag| drag.removing) {
-                        0.55
-                    } else {
-                        1.0
-                    },
+                    opacity,
                     snap,
                 )?;
             }
@@ -2252,13 +2340,7 @@ impl Scene {
                         height,
                     },
                     self.scale,
-                    if dragged.is_some_and(|drag| drag.ghost) {
-                        0.35
-                    } else if dragged.is_some_and(|drag| drag.removing) {
-                        0.55
-                    } else {
-                        1.0
-                    },
+                    opacity,
                     snap,
                 )?;
             }
@@ -2266,39 +2348,52 @@ impl Scene {
                 indicator.SetIsVisible(dragged.is_none())?;
                 indicator.SetOffset(v3(fit(dot.x), fit(dot.y)))?;
             }
-            if let Some(Some(label)) = self.labels.get(index) {
-                let shown = hovered == Some(index) && drag.is_none();
-                label.visual.SetIsVisible(shown)?;
-                if shown {
-                    self.place_label(
-                        label,
-                        Rect {
-                            x,
-                            y,
-                            width,
-                            height,
-                        },
-                    )?;
-                }
+        }
+        drop(paints);
+
+        // Hover labels are only ever shown for one slot at a time: toggle the
+        // old/new label visuals instead of rewriting visibility for every slot.
+        let shown_label = hovered.filter(|_| drag.is_none());
+        if self.shown_label.get() != shown_label {
+            if let Some(old) = self.shown_label.get()
+                && let Some(Some(label)) = self.labels.get(old)
+            {
+                label.visual.SetIsVisible(false)?;
             }
-            if let (Some(label), Some(drag)) = (&self.remove_label, dragged) {
-                label.visual.SetIsVisible(drag.removing)?;
-                if drag.removing {
-                    self.place_label(
-                        label,
-                        Rect {
-                            x,
-                            y,
-                            width,
-                            height,
-                        },
-                    )?;
-                }
+            if let Some(new) = shown_label
+                && let Some(Some(label)) = self.labels.get(new)
+            {
+                label.visual.SetIsVisible(true)?;
+            }
+            self.shown_label.set(shown_label);
+        }
+        if let Some(index) = shown_label
+            && let Some(rect) = state.rects.get(index)
+        {
+            if let Some(Some(label)) = self.labels.get(index) {
+                self.place_label(
+                    label,
+                    place(Rect {
+                        y: rect.y - lifts.get(index).copied().unwrap_or(0.0),
+                        ..*rect
+                    }),
+                )?;
             }
         }
-        if drag.is_none()
-            && let Some(label) = &self.remove_label
-        {
+        if let (Some(label), Some(drag)) = (&self.remove_label, drag) {
+            label.visual.SetIsVisible(drag.removing)?;
+            if drag.removing
+                && let Some(rect) = state.rects.get(drag.index)
+            {
+                self.place_label(
+                    label,
+                    place(Rect {
+                        y: rect.y - lifts.get(drag.index).copied().unwrap_or(0.0),
+                        ..*rect
+                    }),
+                )?;
+            }
+        } else if let Some(label) = &self.remove_label {
             label.visual.SetIsVisible(false)?;
         }
         Ok(())
