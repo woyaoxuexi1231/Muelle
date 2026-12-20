@@ -1031,12 +1031,6 @@ impl App {
         let slide = self.slide.value * stage.slide_distance;
         (stage.weather_place, stage.clock_place) =
             super::clock::card_places(stage, self.clock.drag.as_ref(), state.right, slide);
-        let dock_opacity = if self.fullscreen {
-            (1.0 - self.slide.value).clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
-        stage.scene.root.SetOpacity(dock_opacity)?;
         stage.scene.apply(&Frame {
             state: &state,
             hovered: self.hovered.filter(|&index| {

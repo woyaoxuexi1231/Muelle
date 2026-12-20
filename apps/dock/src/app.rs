@@ -313,6 +313,8 @@ const SCREEN_CORNER_TIMER: usize = 26;
 const SCREEN_CORNER_MS: u32 = 1000;
 /// Follows the foreground maximized window and draws rounded corners on it.
 const WINDOW_CORNER_TIMER: usize = 27;
+/// One-shot timer that finishes the GPU full-screen slide/fade animation.
+const FULLSCREEN_DOCK_TIMER: usize = 28;
 const WINDOW_CORNER_MS: u32 = 120;
 
 /// Screen-edge strip that reveals a hidden dock, in physical pixels.
@@ -945,6 +947,8 @@ pub(crate) struct App {
     /// True once the Dock has finished sliding/fading out for a full-screen app;
     /// its windows stay visible during the transition and hide only at the end.
     fullscreen_hidden: bool,
+    /// True while the DirectComposition full-screen slide/fade is running.
+    fullscreen_dock_anim: bool,
     smart_hidden: bool,
     /// Until when a hidden dock stays out to show an app asking for
     /// attention (see `App::peek_for_attention`).

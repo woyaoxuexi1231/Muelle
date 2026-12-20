@@ -30,7 +30,7 @@ use crate::{edge_watch, folder_menu, multi_window_view::MultiWindowAction};
 use super::{
     ACTIVATE_WINDOW, APP_BADGES_CHANGED, APPBAR_CALLBACK, ASSETS_DELAY_MS, ASSETS_READY, ASSETS_TIMER, App,
     BIN_CHANGED, BIN_DELAY_MS, BIN_STATE, BIN_TIMER, BREAK_TIMER, CONFIG_CHANGED, DOCK_MOVED,
-    DRAG_CANCELLED, DRAG_TIMER, DROP_RUN, EDGE_TIMER, FULLSCREEN_TIMER, HEALTH_CHECK, HIDE_TIMER,
+    DRAG_CANCELLED, DRAG_TIMER, DROP_RUN, EDGE_TIMER, FULLSCREEN_DOCK_TIMER, FULLSCREEN_TIMER, HEALTH_CHECK, HIDE_TIMER,
     HSHELL_FLASH, HSHELL_LANGUAGE, HSHELL_REDRAW, HSHELL_RUDEAPPACTIVATED, HSHELL_WINDOWACTIVATED,
     HSHELL_WINDOWCREATED, HSHELL_WINDOWDESTROYED, LAST_FRONT, LEAVE_TIMER, MASCOT_TIMER,
     MENU_BAR_START, Outside, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC,
@@ -1106,6 +1106,9 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         WM_TIMER if w.0 == FULLSCREEN_TIMER => {
             with_app("pantalla completa", App::update_fullscreen);
+        }
+        WM_TIMER if w.0 == FULLSCREEN_DOCK_TIMER => {
+            with_app("transición de pantalla completa", App::finish_fullscreen_dock_anim);
         }
         WM_TIMER if w.0 == STAND_IN_TIMER => {
             // SAFETY: `hwnd` is this live window on its owning UI thread.

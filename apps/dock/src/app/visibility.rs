@@ -11,6 +11,7 @@ use muelle_shell::{
     taskbar, tracker,
 };
 use windows::{
+    Foundation::TimeSpan,
     Win32::{
         Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
         Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute},
@@ -19,9 +20,10 @@ use windows::{
             WindowsAndMessaging::{GetCursorPos, KillTimer, PostMessageW, SetTimer},
         },
     },
-    core::BOOL,
+    core::{BOOL, h},
 };
 use windows_future::AsyncActionCompletedHandler;
+use windows_numerics::{Vector2, Vector3};
 
 use crate::{
     edge_watch::{self, EdgeWatch, Reveal, Target as EdgeTarget},
@@ -29,9 +31,12 @@ use crate::{
 };
 
 use super::{
-    App, DOCK_MOVED, EDGE_TIMER, FULLSCREEN_RECHECK_MS, FULLSCREEN_TIMER, HIDE_DELAY_MS,
-    HIDE_TIMER, HOVER_OMEGA, millis,
+    App, DOCK_MOVED, EDGE_TIMER, FULLSCREEN_DOCK_TIMER, FULLSCREEN_RECHECK_MS, FULLSCREEN_TIMER,
+    HIDE_DELAY_MS, HIDE_TIMER, HOVER_OMEGA, millis,
 };
+
+const FULLSCREEN_HIDE_MS: u32 = 190;
+const FULLSCREEN_SHOW_MS: u32 = 260;
 
 /// Whether intelligent hiding keeps the dock away, from what is in front:
 /// `Some(overlaps)` for an app the dock shows, which hides it when it reaches
@@ -107,12 +112,6 @@ impl App {
         // (a menu, a drag, the weather) does not hold them.
         self.hide_unused_dock_mirrors();
         if self.fullscreen {
-            // Keep the full-screen exit animation target pinned on the way out.
-            if self.slide.target != 1.0 {
-                self.slide.target = 1.0;
-                self.last_frame = Instant::now();
-                self.place_windows()?;
-            }
             return Ok(());
         }
         // One decision for timer, settings and overlap changes. Automatic
@@ -671,6 +670,110 @@ impl App {
         Ok(())
     }
 
+    /// Starts the compositor-driven Dock slide/fade for a full-screen
+    /// enter/leave. The animation runs on the compositor thread at display
+    /// refresh with no per-frame Rust work; a one-shot timer only hides or
+    /// settles the windows after it completes.
+    pub(super) fn start_fullscreen_dock_transition(&mut self, hide: bool) -> Result<()> {
+        let Some(stage) = &self.stage else {
+            self.fullscreen_dock_anim = false;
+            return Ok(());
+        };
+        let (dx, dy) = stage.window_frame.outward(stage.slide_distance);
+        let root = &stage.scene.root;
+        let c = &self.gfx.compositor;
+        let current_offset = root.Offset().unwrap_or(Vector3::new(0.0, 0.0, 0.0));
+        let current_opacity = root.Opacity().unwrap_or(1.0);
+        root.StopAnimation(h!("Offset.X"))?;
+        root.StopAnimation(h!("Offset.Y"))?;
+        root.StopAnimation(h!("Opacity"))?;
+        root.SetOffset(current_offset)?;
+        root.SetOpacity(current_opacity)?;
+        let (target_x, target_y, target_opacity, duration_ms, ease) = if hide {
+            (
+                dx,
+                dy,
+                0.0,
+                FULLSCREEN_HIDE_MS,
+                c.CreateCubicBezierEasingFunction(Vector2::new(0.4, 0.0), Vector2::new(0.2, 1.0))?,
+            )
+        } else {
+            (
+                0.0,
+                0.0,
+                1.0,
+                FULLSCREEN_SHOW_MS,
+                c.CreateCubicBezierEasingFunction(Vector2::new(0.16, 1.0), Vector2::new(0.3, 1.0))?,
+            )
+        };
+        let duration = TimeSpan {
+            Duration: i64::from(duration_ms) * 10_000,
+        };
+        if dx != 0.0 || current_offset.X != 0.0 {
+            let slide_x = c.CreateScalarKeyFrameAnimation()?;
+            slide_x.SetDuration(duration)?;
+            slide_x.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+            slide_x.InsertKeyFrameWithEasingFunction(1.0, target_x, &ease)?;
+            root.StartAnimation(h!("Offset.X"), &slide_x)?;
+        }
+        let slide_y = c.CreateScalarKeyFrameAnimation()?;
+        slide_y.SetDuration(duration)?;
+        slide_y.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        slide_y.InsertKeyFrameWithEasingFunction(1.0, target_y, &ease)?;
+        root.StartAnimation(h!("Offset.Y"), &slide_y)?;
+        let fade = c.CreateScalarKeyFrameAnimation()?;
+        fade.SetDuration(duration)?;
+        fade.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        fade.InsertKeyFrameWithEasingFunction(1.0, target_opacity, &ease)?;
+        root.StartAnimation(h!("Opacity"), &fade)?;
+        self.fullscreen_dock_anim = true;
+        self.fullscreen_hidden = false;
+        // SAFETY: Timer on our own live input window.
+        unsafe {
+            SetTimer(
+                Some(self.input),
+                FULLSCREEN_DOCK_TIMER,
+                duration_ms + 40,
+                None,
+            );
+        }
+        Ok(())
+    }
+
+    /// One-shot completion of the GPU full-screen Dock transition.
+    pub(super) fn finish_fullscreen_dock_anim(&mut self) -> Result<()> {
+        // SAFETY: Our own timer on this live window.
+        unsafe {
+            let _ = KillTimer(Some(self.input), FULLSCREEN_DOCK_TIMER);
+        }
+        if !self.fullscreen_dock_anim {
+            return Ok(());
+        }
+        self.fullscreen_dock_anim = false;
+        let hide = self.fullscreen;
+        let Some(stage) = &self.stage else {
+            if hide {
+                self.fullscreen_hidden = true;
+            }
+            return self.place_windows();
+        };
+        let root = &stage.scene.root;
+        root.StopAnimation(h!("Offset.X"))?;
+        root.StopAnimation(h!("Offset.Y"))?;
+        root.StopAnimation(h!("Opacity"))?;
+        if hide {
+            let (dx, dy) = stage.window_frame.outward(stage.slide_distance);
+            root.SetOffset(Vector3::new(dx, dy, 0.0))?;
+            root.SetOpacity(0.0)?;
+            self.fullscreen_hidden = true;
+            self.place_windows()
+        } else {
+            root.SetOffset(Vector3::new(0.0, 0.0, 0.0))?;
+            root.SetOpacity(1.0)?;
+            self.render()
+        }
+    }
+
     pub(super) fn update_fullscreen(&mut self) -> Result<()> {
         if self.flush_display_apps() {
             self.refresh()?;
@@ -772,7 +875,10 @@ impl App {
                 tracker::foreground_class()
             ));
             let previous = self.fullscreen;
+            let was_on_screen = self.dock_on_screen();
+            let animations = muelle_shell::system::animations_enabled();
             self.fullscreen = fullscreen;
+            self.fullscreen_dock_anim = false;
             if fullscreen {
                 // Nothing of the dock's stays over a full-screen app.
                 crate::flight::stand_in::stand_down();
@@ -786,27 +892,34 @@ impl App {
                 self.drag = None;
                 self.ghost = None;
                 self.stop_drag_input();
-                // Slide/fade the Dock down, then hide its windows only once
-                // the spring has fully settled off-screen.
-                self.slide.target = 1.0;
-                let already_out = self.slide.value >= 0.999;
-                if already_out || !muelle_shell::system::animations_enabled() {
-                    self.slide.value = 1.0;
-                    self.slide.target = 1.0;
-                    self.slide.velocity = 0.0;
-                    self.fullscreen_hidden = true;
-                } else {
-                    self.fullscreen_hidden = false;
+                // Keep the window visible for the GPU slide/fade unless it
+                // was already hidden by auto-hide or animations are off.
+                self.fullscreen_hidden = !(was_on_screen && animations);
+                if !animations {
+                    if let Some(stage) = &self.stage {
+                        let (dx, dy) = stage.window_frame.outward(stage.slide_distance);
+                        let root = &stage.scene.root;
+                        root.StopAnimation(h!("Offset.X"))?;
+                        root.StopAnimation(h!("Offset.Y"))?;
+                        root.StopAnimation(h!("Opacity"))?;
+                        root.SetOffset(Vector3::new(dx, dy, 0.0))?;
+                        root.SetOpacity(0.0)?;
+                    }
                 }
                 self.last_frame = Instant::now();
             } else {
-                // Bring the windows back off-screen and let the spring slide
-                // them smoothly into place.
+                // Show the window immediately; the GPU animation brings it
+                // back from its parked off-screen position.
                 self.fullscreen_hidden = false;
-                self.slide.target = if self.config.auto_hide { 1.0 } else { 0.0 };
-                if !muelle_shell::system::animations_enabled() {
-                    self.slide.value = self.slide.target;
-                    self.slide.velocity = 0.0;
+                if !animations {
+                    if let Some(stage) = &self.stage {
+                        let root = &stage.scene.root;
+                        root.StopAnimation(h!("Offset.X"))?;
+                        root.StopAnimation(h!("Offset.Y"))?;
+                        root.StopAnimation(h!("Opacity"))?;
+                        root.SetOffset(Vector3::new(0.0, 0.0, 0.0))?;
+                        root.SetOpacity(1.0)?;
+                    }
                 }
                 self.last_frame = Instant::now();
             }
@@ -814,6 +927,36 @@ impl App {
                 self.fullscreen = previous;
                 self.fullscreen_hidden = false;
                 return Err(error);
+            }
+            if animations && self.stage.is_some() {
+                let direction_hide = fullscreen;
+                let should_animate = !fullscreen || !self.fullscreen_hidden;
+                if should_animate
+                    && let Err(error) = self.start_fullscreen_dock_transition(direction_hide)
+                {
+                    muelle_shell::log::line(&format!(
+                        "animación de pantalla completa (dock): {error:#}"
+                    ));
+                    self.fullscreen_dock_anim = false;
+                    self.fullscreen_hidden = direction_hide;
+                    if let Some(stage) = &self.stage {
+                        let root = &stage.scene.root;
+                        let _ = root.StopAnimation(h!("Offset.X"));
+                        let _ = root.StopAnimation(h!("Offset.Y"));
+                        let _ = root.StopAnimation(h!("Opacity"));
+                        if direction_hide {
+                            let (dx, dy) = stage.window_frame.outward(stage.slide_distance);
+                            let _ = root.SetOffset(Vector3::new(dx, dy, 0.0));
+                            let _ = root.SetOpacity(0.0);
+                        } else {
+                            let _ = root.SetOffset(Vector3::new(0.0, 0.0, 0.0));
+                            let _ = root.SetOpacity(1.0);
+                        }
+                    }
+                    self.place_windows()?;
+                }
+            } else if !fullscreen {
+                self.render()?;
             }
             if !fullscreen {
                 self.schedule_stand_in();

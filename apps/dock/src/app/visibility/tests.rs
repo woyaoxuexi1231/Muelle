@@ -80,6 +80,7 @@ impl Fixture {
             taskbar_repaired: None,
             fullscreen: false,
             fullscreen_hidden: false,
+            fullscreen_dock_anim: false,
             smart_hidden: false,
             peek_until: None,
             moving_since: None,
