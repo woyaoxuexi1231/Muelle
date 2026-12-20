@@ -778,12 +778,12 @@ struct Stage {
 /// fixed left/right ends keep their resting positions during overflow scrolling.
 fn scrolled_magnified(
     layout: &Layout,
-    middle: Option<(&Layout, usize, f32, f32, f32, f32)>,
+    middle: Option<(&Layout, usize, f32, f32)>,
     cursor: f32,
     amount: f32,
     magnifier: &Magnifier,
 ) -> Magnified {
-    let Some((middle_layout, first, origin, scroll, scroll_max, right_bound)) = middle else {
+    let Some((middle_layout, first, origin, scroll)) = middle else {
         return magnify(layout, cursor, amount, magnifier);
     };
     let mut rects: Vec<Rect> = layout.slots.iter().map(|slot| slot.rect).collect();
@@ -792,14 +792,6 @@ fn scrolled_magnified(
     for (offset, mut rect) in state.rects.into_iter().enumerate() {
         if let Some(target) = rects.get_mut(first + offset) {
             rect.x += origin - scroll;
-            // At either scroll boundary, keep a magnified edge icon inside the
-            // scroll viewport (between the arrows) so it is never cut off.
-            if scroll <= 0.01 && rect.x < origin {
-                rect.x = origin;
-            }
-            if scroll >= scroll_max - 0.01 && rect.x + rect.width > right_bound {
-                rect.x = right_bound - rect.width;
-            }
             *target = rect;
         }
     }
@@ -843,8 +835,6 @@ impl Stage {
                     self.scroll_first,
                     self.middle_origin,
                     self.scroll.value,
-                    self.scroll_max,
-                    self.arrow_right_x,
                 )
             }),
             cursor,

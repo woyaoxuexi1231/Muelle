@@ -738,14 +738,7 @@ impl App {
             let state = super::scrolled_magnified(
                 &dock,
                 middle_layout.as_ref().map(|middle| {
-                    (
-                        middle,
-                        scroll_first,
-                        middle_origin,
-                        scroll.value,
-                        scroll_max,
-                        arrow_right_x,
-                    )
+                    (middle, scroll_first, middle_origin, scroll.value)
                 }),
                 self.cursor,
                 self.amount.value,
