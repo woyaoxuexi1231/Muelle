@@ -1847,14 +1847,12 @@ impl Scene {
             .remove_label
             .map(|label| Label::new(c, label))
             .transpose()?;
-        for (index, label) in labels.iter().enumerate() {
+        for label in &labels {
             if let Some(label) = label {
-                let target = if scroll_layer.is_some() && index >= scroll_first && index < scroll_last {
-                    scroll_layer.as_ref().unwrap().Children()?
-                } else {
-                    content.Children()?
-                };
-                target.InsertAtTop(&label.visual)?;
+                // Labels float above the bar and may extend past the scroll
+                // viewport (e.g. near the right arrow), so they live outside
+                // the clipped scroll layer.
+                content.Children()?.InsertAtTop(&label.visual)?;
             }
         }
         if let Some(label) = &remove_label {

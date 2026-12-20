@@ -809,11 +809,10 @@ fn scrolled_magnified(
             rect
         })
         .collect();
-    // Icons must never spill into the exclusive arrow columns. When the
-    // cursor is near the left/right viewport edge, magnified edge icons are
-    // shifted inward (whole scrolling strip together) so they stay whole
-    // without painting underneath the arrows.
-    let mid_x = (clip_left + clip_right) * 0.5;
+    // Icons must never spill into the exclusive arrow columns. Only icons
+    // fully visible at rest are considered: partially scrolled-off icons at
+    // the viewport edges stay clipped as usual. The correction is continuous
+    // (no half-viewport branch), so magnifying never makes the strip jump.
     let mut min_left = f32::INFINITY;
     let mut max_right = f32::NEG_INFINITY;
     for (offset, rect) in mapped.iter().enumerate() {
@@ -821,20 +820,23 @@ fn scrolled_magnified(
             continue;
         };
         let rest_x = rest.rect.x - scroll;
-        if rest_x + rest.rect.width <= clip_left || rest_x >= clip_right {
+        if rest_x < clip_left - 0.5 || rest_x + rest.rect.width > clip_right + 0.5 {
             continue;
         }
         min_left = min_left.min(rect.x);
         max_right = max_right.max(rect.x + rect.width);
     }
-    let mut shift = 0.0;
-    if cursor < mid_x {
-        if min_left.is_finite() && min_left < clip_left {
-            shift = clip_left - min_left;
-        }
-    } else if max_right.is_finite() && max_right > clip_right {
-        shift = clip_right - max_right;
-    }
+    let need_left = if min_left.is_finite() {
+        (clip_left - min_left).max(0.0)
+    } else {
+        0.0
+    };
+    let need_right = if max_right.is_finite() {
+        (max_right - clip_right).max(0.0)
+    } else {
+        0.0
+    };
+    let shift = need_left - need_right;
     if shift != 0.0 {
         for rect in &mut mapped {
             rect.x += shift;
