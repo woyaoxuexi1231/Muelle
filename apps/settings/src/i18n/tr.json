@@ -453,5 +453,11 @@
   "searchActionError": "Arama yanıt vermedi. Dock’un çalıştığından emin olun.",
   "searchBlur": "Duvar kâğıdını bulanıklaştır",
   "searchBlurHint": "Launchpad, Wallpaper Engine gibi canlı olanlar dâhil duvar kâğıdınızın üzerinde açılır.",
-  "searchBackgroundDim": "Karartma"
+  "searchBackgroundDim": "Karartma",
+  "explorerIcon": "Dosya Gezgini simgesi",
+  "explorerIconNative": "Windows",
+  "explorerIconFinder": "macOS Finder",
+  "startIcon": "Başlat simgesi",
+  "startIconTile": "Mavi döşeme",
+  "startIconLogo": "Yalnızca logo"
 }
