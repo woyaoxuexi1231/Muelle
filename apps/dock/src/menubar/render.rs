@@ -184,12 +184,16 @@ impl MenuBar {
         let layers = root.Children()?;
         // Without transparency the bar is solid, as macOS draws it with
         // "Reduce transparency".
-        // Same material as the dock bar (not the denser menu-bar variant):
-        // tint, sheen, rim and lens coating all come from the dock theme.
+        // Same material family as the dock, but drawn as its own rounded
+        // capsule: no host-backdrop blur behind the top bar.
         let theme = Theme::new(appearance::Look {
             material: look.material,
             light: look.light,
-            glass: look.glass,
+            glass: if look.glass.has_backdrop() {
+                muelle_config::Glass::Translucent
+            } else {
+                look.glass
+            },
         });
         let fills = look
             .tint
