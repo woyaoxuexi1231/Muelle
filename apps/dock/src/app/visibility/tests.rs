@@ -165,6 +165,7 @@ impl Fixture {
             welcome_tries: 0,
             cursor: 0.0,
             amount: Spring::at(0.0, HOVER_OMEGA),
+            last_scroll: Spring::at(0.0, 18.0),
             last_frame: Instant::now(),
         };
         Ok(Self {

@@ -761,6 +761,45 @@ struct Stage {
     scroll_max: f32,
     /// Width of each scroll arrow hit zone, in physical px (0 when not overflowing).
     arrow_w: f32,
+    /// Half-open slot range `[scroll_first, scroll_last)` that scrolls; the
+    /// fixed left/right dock ends stay put.
+    scroll_first: usize,
+    scroll_last: usize,
+    /// Layout of only the scrollable middle strip in local coordinates.
+    middle_layout: Option<Layout>,
+    /// Dock-space x of the middle strip's local origin (before scroll).
+    middle_origin: f32,
+    /// Dock-space x where the left/right arrow hit zones begin.
+    arrow_left_x: f32,
+    arrow_right_x: f32,
+}
+
+/// Magnifies the whole dock normally, or only the middle strip while the
+/// fixed left/right ends keep their resting positions during overflow scrolling.
+fn scrolled_magnified(
+    layout: &Layout,
+    middle: Option<(&Layout, usize, f32, f32)>,
+    cursor: f32,
+    amount: f32,
+    magnifier: &Magnifier,
+) -> Magnified {
+    let Some((middle_layout, first, origin, scroll)) = middle else {
+        return magnify(layout, cursor, amount, magnifier);
+    };
+    let mut rects: Vec<Rect> = layout.slots.iter().map(|slot| slot.rect).collect();
+    let cursor_local = cursor - origin + scroll;
+    let state = magnify(middle_layout, cursor_local, amount, magnifier);
+    for (offset, mut rect) in state.rects.into_iter().enumerate() {
+        if let Some(target) = rects.get_mut(first + offset) {
+            rect.x += origin - scroll;
+            *target = rect;
+        }
+    }
+    Magnified {
+        left: 0.0,
+        right: layout.width,
+        rects,
+    }
 }
 
 impl Stage {
@@ -776,9 +815,9 @@ impl Stage {
         if self.scroll_max <= 0.0 || self.arrow_w <= 0.0 {
             return None;
         }
-        if (0.0..self.arrow_w).contains(&along) {
+        if along >= self.arrow_left_x && along < self.arrow_left_x + self.arrow_w {
             Some(-1)
-        } else if along >= self.layout.width - self.arrow_w && along < self.layout.width {
+        } else if along >= self.arrow_right_x && along < self.arrow_right_x + self.arrow_w {
             Some(1)
         } else {
             None
@@ -788,21 +827,20 @@ impl Stage {
     /// Magnified icon rectangles with the overflowing strip's scroll applied,
     /// in dock coordinates relative to the visible viewport.
     fn magnified(&self, cursor: f32, amount: f32) -> Magnified {
-        let mut state = magnify(
+        scrolled_magnified(
             &self.layout,
-            cursor + self.scroll.value,
+            self.middle_layout.as_ref().map(|middle| {
+                (
+                    middle,
+                    self.scroll_first,
+                    self.middle_origin,
+                    self.scroll.value,
+                )
+            }),
+            cursor,
             amount,
             &self.magnifier,
-        );
-        if self.scroll_max > 0.0 {
-            let shift = self.scroll.value;
-            for rect in &mut state.rects {
-                rect.x -= shift;
-            }
-            state.left = 0.0;
-            state.right = self.layout.width;
-        }
-        state
+        )
     }
 
     /// The screen box of a box in dock coordinates.
@@ -1058,6 +1096,9 @@ pub(crate) struct App {
     cursor: f32,
     /// 0 = resting, 1 = full magnification.
     amount: Spring,
+    /// Persisted across scene rebuilds (new/removed icons, asset loads) so
+    /// the middle strip never jumps back to the first icon.
+    last_scroll: Spring,
     last_frame: Instant,
 }
 

@@ -458,29 +458,100 @@ impl App {
         }
         dock.width = dock.width.round();
         dock.height = dock.height.round();
-        let natural_width = dock.width;
         let arrow_w = px(24.0);
-        let viewport_width = if scroll_candidate && natural_width > available + 0.5 {
-            available.round()
+        let available_width = available.round();
+        // Keep the dock visually compact: a horizontal dock never stretches
+        // wider than 84% of the screen; beyond that the middle strip scrolls.
+        let overflow_room = if edge.is_vertical() {
+            available_width
         } else {
-            natural_width
+            (length_room * 0.84).round().min(available_width)
         };
-        let scroll_max = if viewport_width < natural_width {
-            (natural_width - (viewport_width - 2.0 * arrow_w)).max(0.0)
-        } else {
-            0.0
-        };
-        let scroll_overflow = scroll_max > 0.0;
-        if scroll_overflow {
-            dock.width = viewport_width;
-            dock.elastic_width = viewport_width;
-        } else if key.widgets.is_empty() {
+        // Fixed ends: leading Start and the trailing folder/downloads/trash
+        // cluster never scroll. Only the middle app strip scrolls when the
+        // full-size icons no longer fit.
+        let mut first_mid = 0;
+        while first_mid < key.entries.len()
+            && matches!(key.entries[first_mid].role, Role::Start)
+        {
+            first_mid += 1;
+        }
+        let mut last_mid = key.entries.len();
+        while last_mid > first_mid
+            && matches!(
+                key.entries[last_mid - 1].role,
+                Role::Folder
+                    | Role::Trash
+                    | Role::Shortcuts
+                    | Role::PinnedFolder
+                    | Role::Separator
+            )
+        {
+            last_mid -= 1;
+        }
+        let mut scroll_overflow = false;
+        let mut scroll_max = 0.0;
+        let mut scroll_first = 0;
+        let mut scroll_last = 0;
+        let mut middle_layout: Option<muelle_core::layout::Layout> = None;
+        let mut middle_origin = 0.0;
+        let mut arrow_left_x = 0.0;
+        let mut arrow_right_x = 0.0;
+        let mut clip_x = 0.0;
+        let mut clip_w = 0.0;
+        if scroll_candidate && dock.width > overflow_room + 0.5 && first_mid < last_mid {
+            let left = (first_mid > 0).then(|| layout(&kinds[..first_mid], &metrics));
+            let middle = layout(&kinds[first_mid..last_mid], &metrics);
+            let right = (last_mid < kinds.len()).then(|| layout(&kinds[last_mid..], &metrics));
+            let left_w = left.as_ref().map_or(0.0, |l| l.width);
+            let right_w = right.as_ref().map_or(0.0, |l| l.width);
+            let viewport = overflow_room;
+            let middle_w = (viewport - left_w - right_w).max(2.0 * arrow_w + 1.0);
+            let inner_w = (middle_w - 2.0 * arrow_w).max(1.0);
+            let max_scroll = (middle.width - inner_w).max(0.0);
+            if max_scroll > 0.5 {
+                let mut slots = Vec::with_capacity(kinds.len());
+                if let Some(left) = left {
+                    slots.extend(left.slots);
+                }
+                let origin = left_w + arrow_w;
+                let mid_slots = middle.slots.clone();
+                for mut slot in middle.slots.clone() {
+                    slot.rect.x += origin;
+                    slots.push(slot);
+                }
+                let right_x = viewport - right_w;
+                if let Some(right) = right {
+                    for mut slot in right.slots {
+                        slot.rect.x += right_x;
+                        slots.push(slot);
+                    }
+                }
+                dock.width = viewport;
+                dock.elastic_width = viewport;
+                dock.slots = slots;
+                scroll_overflow = true;
+                scroll_max = max_scroll;
+                scroll_first = first_mid;
+                scroll_last = last_mid;
+                middle_layout = Some(muelle_core::layout::Layout {
+                    slots: mid_slots,
+                    ..middle
+                });
+                middle_origin = origin;
+                arrow_left_x = left_w;
+                arrow_right_x = right_x - arrow_w;
+                clip_x = origin;
+                clip_w = inner_w;
+            }
+        }
+        if !scroll_overflow && key.widgets.is_empty() {
             dock.elastic_width = dock.width;
         }
         let mut scroll = self
             .stage
             .as_ref()
-            .map_or_else(|| muelle_core::spring::Spring::at(0.0, 18.0), |s| s.scroll);
+            .map_or(self.last_scroll, |stage| stage.scroll);
         scroll.value = scroll.value.clamp(0.0, scroll_max);
         scroll.target = scroll.target.clamp(0.0, scroll_max);
         if scroll_max <= 0.0 {
@@ -488,6 +559,7 @@ impl App {
             scroll.target = 0.0;
             scroll.velocity = 0.0;
         }
+        self.last_scroll = scroll;
 
         self.entries = key.entries.clone();
         // Keep DWM live thumbnail registrations strictly aligned with the
@@ -620,6 +692,12 @@ impl App {
                 remove_label: self.remove_label.as_ref(),
                 scroll_overflow,
                 arrow_w,
+                scroll_first,
+                scroll_last,
+                clip_x,
+                clip_w,
+                arrow_left_x,
+                arrow_right_x,
             },
         )?;
         let reorder = self.stage.as_ref().and_then(|previous| {
@@ -638,17 +716,15 @@ impl App {
             {
                 return None;
             }
-            let mut state = magnify(
+            let state = super::scrolled_magnified(
                 &dock,
-                self.cursor + scroll.value,
+                middle_layout.as_ref().map(|middle| {
+                    (middle, scroll_first, middle_origin, scroll.value)
+                }),
+                self.cursor,
                 self.amount.value,
                 &magnifier,
             );
-            if scroll_overflow {
-                for rect in &mut state.rects {
-                    rect.x -= scroll.value;
-                }
-            }
             let offsets: Vec<f32> = key
                 .entries
                 .iter()
@@ -738,6 +814,12 @@ impl App {
             scroll,
             scroll_max,
             arrow_w: if scroll_overflow { arrow_w } else { 0.0 },
+            scroll_first: if scroll_overflow { scroll_first } else { 0 },
+            scroll_last: if scroll_overflow { scroll_last } else { 0 },
+            middle_layout: if scroll_overflow { middle_layout } else { None },
+            middle_origin: if scroll_overflow { middle_origin } else { 0.0 },
+            arrow_left_x: if scroll_overflow { arrow_left_x } else { 0.0 },
+            arrow_right_x: if scroll_overflow { arrow_right_x } else { 0.0 },
         };
         self.stage = Some(stage);
         self.update_smart_hiding()?;

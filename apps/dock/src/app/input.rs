@@ -324,6 +324,7 @@ impl App {
         }
         let step = (stage.icon + stage.gap) * 3.0;
         stage.scroll.target = (stage.scroll.target + direction * step).clamp(0.0, stage.scroll_max);
+        self.last_scroll = stage.scroll;
         self.last_frame = Instant::now();
         self.render()
     }
@@ -346,6 +347,7 @@ impl App {
         let notches = delta / 120.0;
         stage.scroll.target =
             (stage.scroll.target - notches * step).clamp(0.0, stage.scroll_max);
+        self.last_scroll = stage.scroll;
         self.last_frame = Instant::now();
         self.render()
     }

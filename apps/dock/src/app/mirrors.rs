@@ -478,6 +478,12 @@ impl App {
                 remove_label: self.remove_label.as_ref(),
                 scroll_overflow: false,
                 arrow_w: 0.0,
+                scroll_first: 0,
+                scroll_last: 0,
+                clip_x: 0.0,
+                clip_w: 0.0,
+                arrow_left_x: 0.0,
+                arrow_right_x: 0.0,
             },
         )?;
         let enter = px(ENTER_HALO);
@@ -527,6 +533,12 @@ impl App {
             scroll: Spring::at(0.0, 18.0),
             scroll_max: 0.0,
             arrow_w: 0.0,
+            scroll_first: 0,
+            scroll_last: 0,
+            middle_layout: None,
+            middle_origin: 0.0,
+            arrow_left_x: 0.0,
+            arrow_right_x: 0.0,
         };
         let mirror = &mut self.dock_mirrors[index];
         mirror.target.SetRoot(&stage.scene.root)?;
