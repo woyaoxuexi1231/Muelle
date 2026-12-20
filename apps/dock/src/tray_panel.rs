@@ -582,10 +582,10 @@ fn run(
                 if x < 0.0 || y < 0.0 || x >= width || y >= height {
                     break;
                 }
+                // Blank space inside the glass panel is inert, not a dismiss
+                // target: keep the panel open; only outside clicks and Esc
+                // close it.
                 armed = panel.hit_at(x, y).is_some();
-                if !armed {
-                    break;
-                }
             }
             WM_LBUTTONUP if own => {
                 if armed {

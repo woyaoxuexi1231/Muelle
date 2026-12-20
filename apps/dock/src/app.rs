@@ -790,20 +790,58 @@ struct Stage {
 /// fixed left/right ends keep their resting positions during overflow scrolling.
 fn scrolled_magnified(
     layout: &Layout,
-    middle: Option<(&Layout, usize, f32, f32)>,
+    middle: Option<(&Layout, usize, f32, f32, f32, f32)>,
     cursor: f32,
     amount: f32,
     magnifier: &Magnifier,
 ) -> Magnified {
-    let Some((middle_layout, first, origin, scroll)) = middle else {
+    let Some((middle_layout, first, origin, scroll, clip_left, clip_right)) = middle else {
         return magnify(layout, cursor, amount, magnifier);
     };
     let mut rects: Vec<Rect> = layout.slots.iter().map(|slot| slot.rect).collect();
     let cursor_local = cursor - origin + scroll;
     let state = magnify(middle_layout, cursor_local, amount, magnifier);
-    for (offset, mut rect) in state.rects.into_iter().enumerate() {
-        if let Some(target) = rects.get_mut(first + offset) {
+    let mut mapped: Vec<Rect> = state
+        .rects
+        .into_iter()
+        .map(|mut rect| {
             rect.x += origin - scroll;
+            rect
+        })
+        .collect();
+    // Icons must never spill into the exclusive arrow columns. When the
+    // cursor is near the left/right viewport edge, magnified edge icons are
+    // shifted inward (whole scrolling strip together) so they stay whole
+    // without painting underneath the arrows.
+    let mid_x = (clip_left + clip_right) * 0.5;
+    let mut min_left = f32::INFINITY;
+    let mut max_right = f32::NEG_INFINITY;
+    for (offset, rect) in mapped.iter().enumerate() {
+        let Some(rest) = layout.slots.get(first + offset) else {
+            continue;
+        };
+        let rest_x = rest.rect.x - scroll;
+        if rest_x + rest.rect.width <= clip_left || rest_x >= clip_right {
+            continue;
+        }
+        min_left = min_left.min(rect.x);
+        max_right = max_right.max(rect.x + rect.width);
+    }
+    let mut shift = 0.0;
+    if cursor < mid_x {
+        if min_left.is_finite() && min_left < clip_left {
+            shift = clip_left - min_left;
+        }
+    } else if max_right.is_finite() && max_right > clip_right {
+        shift = clip_right - max_right;
+    }
+    if shift != 0.0 {
+        for rect in &mut mapped {
+            rect.x += shift;
+        }
+    }
+    for (offset, rect) in mapped.into_iter().enumerate() {
+        if let Some(target) = rects.get_mut(first + offset) {
             *target = rect;
         }
     }
@@ -847,6 +885,8 @@ impl Stage {
                     self.scroll_first,
                     self.middle_origin,
                     self.scroll.value,
+                    self.arrow_left_x + self.arrow_w,
+                    self.arrow_right_x,
                 )
             }),
             cursor,

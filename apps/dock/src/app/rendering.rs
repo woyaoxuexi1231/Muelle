@@ -463,6 +463,8 @@ impl App {
         dock.width = dock.width.round();
         dock.height = dock.height.round();
         let arrow_w = px(24.0);
+        // Breathing gap between each dedicated arrow column and the icon slot.
+        let arrow_pad = px(6.0);
         let available_width = available.round();
         // Keep the dock visually compact: a horizontal dock never stretches
         // wider than 84% of the screen; beyond that the middle strip scrolls.
@@ -525,15 +527,16 @@ impl App {
             let left_w = left.as_ref().map_or(0.0, |l| l.width);
             let right_w = right.as_ref().map_or(0.0, |l| l.width);
             let viewport = overflow_room;
-            let middle_w = (viewport - left_w - right_w).max(2.0 * arrow_w + 1.0);
-            let inner_w = (middle_w - 2.0 * arrow_w).max(1.0);
+            let middle_w = (viewport - left_w - right_w)
+                .max(2.0 * arrow_w + 2.0 * arrow_pad + 1.0);
+            let inner_w = (middle_w - 2.0 * arrow_w - 2.0 * arrow_pad).max(1.0);
             let max_scroll = (middle.width - inner_w).max(0.0);
             if max_scroll > 0.5 {
                 let mut slots = Vec::with_capacity(kinds.len());
                 if let Some(left) = left {
                     slots.extend(left.slots);
                 }
-                let origin = left_w + arrow_w;
+                let origin = left_w + arrow_w + arrow_pad;
                 let mid_slots = middle.slots.clone();
                 for mut slot in middle.slots.clone() {
                     slot.rect.x += origin;
@@ -560,12 +563,11 @@ impl App {
                 middle_origin = origin;
                 arrow_left_x = left_w;
                 arrow_right_x = right_x - arrow_w;
-                // Clip to the full middle viewport including the arrow zones
-                // so a magnified icon at either edge can grow into that zone
-                // instead of being cut off; fixed pinned/right clusters still
-                // bound the clip at `left_w` and `right_x`.
-                clip_x = left_w;
-                clip_w = middle_w;
+                // Left and right arrow columns are exclusive: icons are clipped
+                // strictly between them, with `arrow_pad` separating the arrow
+                // button from the resting icon strip.
+                clip_x = left_w + arrow_w;
+                clip_w = middle_w - 2.0 * arrow_w;
             }
         }
         if !scroll_overflow && key.widgets.is_empty() {
@@ -738,7 +740,14 @@ impl App {
             let state = super::scrolled_magnified(
                 &dock,
                 middle_layout.as_ref().map(|middle| {
-                    (middle, scroll_first, middle_origin, scroll.value)
+                    (
+                        middle,
+                        scroll_first,
+                        middle_origin,
+                        scroll.value,
+                        arrow_left_x + arrow_w,
+                        arrow_right_x,
+                    )
                 }),
                 self.cursor,
                 self.amount.value,
