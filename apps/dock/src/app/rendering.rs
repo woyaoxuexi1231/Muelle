@@ -467,12 +467,27 @@ impl App {
         } else {
             (length_room * 0.84).round().min(available_width)
         };
-        // Fixed ends: leading Start and the trailing folder/downloads/trash
-        // cluster never scroll. Only the middle app strip scrolls when the
-        // full-size icons no longer fit.
+        // Fixed ends: leading Start + pinned apps (+ their divider) and the
+        // trailing folder/downloads/trash cluster never scroll. Only the
+        // middle strip of running/unpinned apps scrolls when needed.
         let mut first_mid = 0;
         while first_mid < key.entries.len()
             && matches!(key.entries[first_mid].role, Role::Start)
+        {
+            first_mid += 1;
+        }
+        while first_mid < key.entries.len()
+            && key.entries[first_mid]
+                .id
+                .as_deref()
+                .is_some_and(|id| self.roster.is_pinned(id))
+        {
+            first_mid += 1;
+        }
+        if first_mid > 0
+            && first_mid < key.entries.len()
+            && key.entries[first_mid].kind == ItemKind::Separator
+            && key.entries[first_mid].id.is_none()
         {
             first_mid += 1;
         }

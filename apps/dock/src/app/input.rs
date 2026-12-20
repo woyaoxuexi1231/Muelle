@@ -329,12 +329,10 @@ impl App {
         self.render()
     }
 
-    /// Shift + mouse wheel over the dock scrolls the overflowing icon strip
-    /// horizontally without rebuilding any icon textures.
+    /// Mouse wheel over the dock scrolls the overflowing middle icon strip
+    /// horizontally (no modifier needed) without rebuilding icon textures.
     pub(super) fn dock_wheel(&mut self, delta: f32) -> Result<()> {
-        // SAFETY: Read-only keyboard state query.
-        let shifted = unsafe { GetAsyncKeyState(i32::from(VK_SHIFT.0)) < 0 };
-        if !shifted || delta == 0.0 {
+        if delta == 0.0 {
             return Ok(());
         }
         let Some(stage) = &mut self.stage else {
