@@ -44,7 +44,11 @@ impl MenuBar {
                     menu,
                     POINT {
                         x: self.bounds.left + ((left + right) * 0.5) as i32,
-                        y: self.bounds.bottom + (6.0 * self.scale).round() as i32,
+                        y: if crate::fork::stage::MENUBAR_AT_BOTTOM {
+                            self.bounds.top - (6.0 * self.scale).round() as i32
+                        } else {
+                            self.bounds.bottom + (6.0 * self.scale).round() as i32
+                        },
                     },
                 ))
             })
@@ -65,7 +69,11 @@ impl MenuBar {
                 (
                     POINT {
                         x: self.bounds.left + ((left + right) * 0.5) as i32,
-                        y: self.bounds.bottom + (6.0 * self.scale).round() as i32,
+                        y: if crate::fork::stage::MENUBAR_AT_BOTTOM {
+                            self.bounds.top - (6.0 * self.scale).round() as i32
+                        } else {
+                            self.bounds.bottom + (6.0 * self.scale).round() as i32
+                        },
                     },
                     self.tray_overflow.clone(),
                 )

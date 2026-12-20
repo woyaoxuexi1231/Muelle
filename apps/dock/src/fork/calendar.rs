@@ -586,7 +586,12 @@ fn run(
         screen.left + margin,
         (screen.right - margin - w).max(screen.left + margin),
     );
-    let top = anchor.y.clamp(
+    let top = if crate::fork::stage::MENUBAR_AT_BOTTOM {
+        anchor.y - h
+    } else {
+        anchor.y
+    }
+    .clamp(
         screen.top + margin,
         (screen.bottom - margin - h).max(screen.top + margin),
     );

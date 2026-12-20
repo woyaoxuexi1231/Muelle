@@ -5,6 +5,7 @@
 pub(crate) mod bluetooth_extra;
 pub(crate) mod calendar;
 pub(crate) mod menu_guard;
+pub(crate) mod menubar_bottom;
 pub(crate) mod sample;
 pub(crate) mod screen_corners;
 pub(crate) mod stage;

@@ -151,6 +151,9 @@ impl MenuBar {
     }
 
     pub(super) fn build(&mut self, gfx: &Gfx, look: &Look) -> Result<()> {
+        if self.mirror.is_none() {
+            crate::fork::stage::set_menubar(self.hwnd.0 as isize);
+        }
         self.music_bars.clear();
         let c = &gfx.compositor;
         let scale = look.scale;
@@ -160,11 +163,22 @@ impl MenuBar {
         // around the rounded capsule, like a dock at the top.
         let gap = px(crate::fork::stage::GAP_LOGICAL) as i32;
         let full = look.screen;
-        let screen = RECT {
-            left: full.left + gap,
-            top: full.top + gap,
-            right: full.right - gap,
-            bottom: full.top + gap + height as i32,
+        let screen = if crate::fork::stage::MENUBAR_AT_BOTTOM {
+            // Bottom-docked status bar: same inset from the screen edges, but
+            // riding on the bottom edge with popups opening upward.
+            RECT {
+                left: full.left + gap,
+                top: full.bottom - gap - height as i32,
+                right: full.right - gap,
+                bottom: full.bottom - gap,
+            }
+        } else {
+            RECT {
+                left: full.left + gap,
+                top: full.top + gap,
+                right: full.right - gap,
+                bottom: full.top + gap + height as i32,
+            }
         };
         let width = (screen.right - screen.left) as f32;
         let panel_bottom = height + px(PANEL_GAP) + px(look.panel_height());
@@ -181,6 +195,12 @@ impl MenuBar {
             X: width,
             Y: visual_height,
         })?;
+        if crate::fork::stage::MENUBAR_AT_BOTTOM {
+            super::island::reset_bottom_popup();
+            // Draw the bar at the bottom of the bottom-anchored window; popup
+            // surfaces are mirrored above it by popup_surface.
+            root.SetOffset(Vector3::new(0.0, (visual_height - height).max(0.0), 0.0))?;
+        }
         let layers = root.Children()?;
         // Without transparency the bar is solid, as macOS draws it with
         // "Reduce transparency".
@@ -704,16 +724,63 @@ impl MenuBar {
         } else {
             height
         };
+        let bottom = crate::fork::stage::MENUBAR_AT_BOTTOM;
+        let bottom_popup = if bottom && self.panel_span.width() > 0.0 {
+            super::island::last_bottom_popup()
+        } else {
+            None
+        };
+        let bar_client_top = if bottom {
+            (visual_height - height).round() as i32
+        } else {
+            0
+        };
+        if bottom {
+            let panel = bottom_popup.map(|(old_top, popup_h)| {
+                let client_top =
+                    (bar_client_top as f32 - (old_top - height + popup_h)).round() as i32;
+                crate::fork::menubar_bottom::PanelMap {
+                    client_top,
+                    client_bottom: client_top + popup_h.round() as i32,
+                    logical_top: old_top.round() as i32,
+                    bar_height: height.round() as i32,
+                }
+            });
+            crate::fork::menubar_bottom::set(
+                self.hwnd,
+                Some(crate::fork::menubar_bottom::Transform {
+                    bar_client_top,
+                    screen_top: screen.top - bar_client_top,
+                    panel,
+                }),
+            );
+        } else {
+            crate::fork::menubar_bottom::clear(self.hwnd);
+        }
+        let panel_top = if bottom {
+            bottom_popup.map_or(screen.top, |(old_top, popup_h)| {
+                (screen.top as f32 - (old_top - height + popup_h)).round() as i32
+            })
+        } else {
+            screen.top + height as i32
+        };
+        let panel_bottom_screen = if bottom {
+            screen.top
+        } else {
+            screen.top + clickable_height as i32
+        };
         let span = |left: f32, right: f32| (screen.left + left as i32, screen.left + right as i32);
         set_hit_zones(
             self.hwnd.0 as isize,
             Some(HitZones {
+                bottom,
                 bar_top: screen.top,
                 bar_bottom: screen.top + height as i32,
+                panel_top,
                 triggers: span(self.triggers_span.left, self.triggers_span.right),
                 usage: span(self.usage_span.left, self.usage_span.right),
                 panel: span(self.panel_span.left, self.panel_span.right),
-                panel_bottom: screen.top + clickable_height as i32,
+                panel_bottom: panel_bottom_screen,
                 speaker: span(speaker_left, speaker_right),
                 shelf: span(self.shelf_span.left, self.shelf_span.right),
             }),

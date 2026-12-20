@@ -34,13 +34,18 @@ use super::{
 /// click as inside, in screen pixels. Each bar (one per display) has its own.
 #[derive(Clone, Copy, Default)]
 pub(super) struct HitZones {
+    /// Status bar at the bottom: the panel lives above the bar.
+    pub(super) bottom: bool,
     pub(super) bar_top: i32,
     pub(super) bar_bottom: i32,
+    /// Top edge of the interactive panel region: bar bottom for a top bar,
+    /// popup top above the bar for a bottom bar.
+    pub(super) panel_top: i32,
     /// The island, from left to right.
     pub(super) triggers: (i32, i32),
     /// AI capsules apart from the island, else empty.
     pub(super) usage: (i32, i32),
-    /// The popup under it, with its bottom edge.
+    /// The popup under/above the bar, with the far edge of its clickable area.
     pub(super) panel: (i32, i32),
     pub(super) panel_bottom: i32,
     /// The speaker icon while its volume slider is open, else empty.
@@ -54,7 +59,11 @@ impl HitZones {
     pub(super) fn keeps(&self, point: POINT) -> bool {
         let within = |(left, right): (i32, i32)| point.x >= left && point.x < right;
         let in_bar = point.y >= self.bar_top && point.y < self.bar_bottom;
-        let in_panel = point.y >= self.bar_bottom && point.y < self.panel_bottom;
+        let in_panel = if self.bottom {
+            point.y >= self.panel_top && point.y < self.bar_top
+        } else {
+            point.y >= self.bar_bottom && point.y < self.panel_bottom
+        };
         (in_bar
             && (within(self.triggers)
                 || within(self.usage)
@@ -63,10 +72,13 @@ impl HitZones {
             || (in_panel && within(self.panel))
     }
 
-    /// Whether the window lets the pointer through at `(x, y)`: below the
-    /// bar, beside or under its popup.
+    /// Whether the window lets the pointer through at `(x, y)`.
     pub(super) fn passes(&self, x: i32, y: i32) -> bool {
-        y >= self.bar_bottom && (y >= self.panel_bottom || x < self.panel.0 || x >= self.panel.1)
+        if self.bottom {
+            y < self.bar_top && (y < self.panel_top || x < self.panel.0 || x >= self.panel.1)
+        } else {
+            y >= self.bar_bottom && (y >= self.panel_bottom || x < self.panel.0 || x >= self.panel.1)
+        }
     }
 }
 
@@ -112,7 +124,13 @@ pub(super) unsafe extern "system" fn mirror_proc(
     w: WPARAM,
     l: LPARAM,
 ) -> LRESULT {
-    let at = || ((l.0 & 0xFFFF) as i16 as f32, (l.0 >> 16) as i16 as f32);
+    let at = || {
+        let y = (l.0 >> 16) as i16 as i32;
+        (
+            (l.0 & 0xFFFF) as i16 as f32,
+            crate::fork::menubar_bottom::to_logical_y(hwnd, y) as f32,
+        )
+    };
     let event = match msg {
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         // DirectComposition renders the window (`WS_EX_NOREDIRECTIONBITMAP`);
@@ -228,23 +246,25 @@ pub(super) unsafe extern "system" fn bar_proc(
         TRAY_CHANGED => app::menu_bar_tray_changed(false),
         TRAY_REGISTRY_CHANGED => app::menu_bar_tray_changed(true),
         WM_RBUTTONUP => {
-            app::menu_bar_tray_context((l.0 & 0xFFFF) as i16 as f32, (l.0 >> 16) as i16 as f32)
+            let y = crate::fork::menubar_bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32);
+            app::menu_bar_tray_context((l.0 & 0xFFFF) as i16 as f32, y as f32)
         }
         WM_LBUTTONDOWN => {
             launcher::note_menu_bar_press();
-            app::menu_bar_slider_press((l.0 & 0xFFFF) as i16 as f32, (l.0 >> 16) as i16 as f32);
+            let y = crate::fork::menubar_bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32);
+            app::menu_bar_slider_press((l.0 & 0xFFFF) as i16 as f32, y as f32);
         }
         WM_LBUTTONUP => {
             let x = (l.0 & 0xFFFF) as i16;
-            let y = (l.0 >> 16) as i16;
-            if !app::menu_bar_slider_release(Some((f32::from(x), f32::from(y)))) {
-                app::menu_bar_clicked(f32::from(x), f32::from(y));
+            let y = crate::fork::menubar_bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32) as f32;
+            if !app::menu_bar_slider_release(Some((f32::from(x), y))) {
+                app::menu_bar_clicked(f32::from(x), y);
             }
         }
         WM_MOUSEMOVE => {
             let x = (l.0 & 0xFFFF) as i16;
-            let y = (l.0 >> 16) as i16;
-            app::menu_bar_pointer_moved(f32::from(x), f32::from(y));
+            let y = crate::fork::menubar_bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32);
+            app::menu_bar_pointer_moved(f32::from(x), y as f32);
         }
         WM_MOUSELEAVE => app::menu_bar_check_pointer(),
         WM_MOUSEWHEEL => {

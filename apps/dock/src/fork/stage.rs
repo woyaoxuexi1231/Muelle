@@ -37,11 +37,27 @@ pub const SHELL_RADIUS_LOGICAL: f32 = 16.0;
 /// The stage's corner radius, in logical pixels at 96 DPI.
 pub const STAGE_RADIUS_LOGICAL: f32 = SHELL_RADIUS_LOGICAL;
 
+/// Fork layout: the status bar sits at the bottom of the screen, the dock
+/// floats directly above it and the window stage takes the space above both.
+pub const MENUBAR_AT_BOTTOM: bool = true;
+
+/// Distance from the bottom screen edge to the dock's bottom edge when the
+/// status bar is below it: bottom gap + status-bar height + gap.
+pub fn bottom_stack_margin(scale: f32) -> f32 {
+    let gap = (GAP_LOGICAL * scale).round();
+    let bar = (SHELL_RADIUS_LOGICAL * 2.0 * scale).round();
+    bar + 2.0 * gap
+}
+
 const EDGE_CLASS: windows::core::PCWSTR = w!("MuelleStageEdge");
 
 /// The dock's visual window handle: the wallpaper frame settles directly
 /// below it in z-order so the dock and its hover growth stay on top.
 static DOCK_VISUAL: AtomicIsize = AtomicIsize::new(0);
+/// The primary status bar window. The dock stack is kept below it so the
+/// bottom status bar wins hit-testing where the dock's invisible room overlaps it.
+static MENUBAR: AtomicIsize = AtomicIsize::new(0);
+
 
 /// Records the dock's visual window handle (0 when gone).
 pub fn set_dock_visual(hwnd: isize) {
@@ -146,4 +162,14 @@ unsafe fn create_edge_window() -> Result<HWND> {
 unsafe extern "system" fn edge_wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     // SAFETY: forwards everything (including AppBar notifications) to DefWindowProc.
     unsafe { DefWindowProcW(hwnd, msg, w, l) }
+}
+/// Records the primary status bar window handle (0 when gone).
+pub fn set_menubar(hwnd: isize) {
+    MENUBAR.store(hwnd, Ordering::Relaxed);
+}
+
+/// The primary status bar window handle, if it exists.
+pub fn menubar_hwnd() -> Option<HWND> {
+    let raw = MENUBAR.load(Ordering::Relaxed);
+    (raw != 0).then(|| HWND(raw as *mut core::ffi::c_void))
 }

@@ -63,7 +63,7 @@ pub(super) fn show(gfx: &Gfx, anchor: POINT, look: crate::appearance::Look, kind
         app.suspend_companion();
         Ok(())
     });
-    let chosen = menu::show_below(gfx, main_window(), &items, anchor, look);
+    let chosen = menu::show(gfx, main_window(), &items, anchor, look, crate::fork::menubar_bottom::menu_placement());
     with_app("cerrar menú de estado", App::after_menu);
     let Some(command) = chosen else {
         return;

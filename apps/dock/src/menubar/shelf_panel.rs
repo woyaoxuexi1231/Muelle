@@ -546,11 +546,16 @@ impl MenuBar {
             && point.x < self.bounds.right
             && point.y >= self.bounds.top
             && point.y < self.bounds.bottom;
+        let zones = hit_zones(self.hwnd.0 as isize);
+        let in_panel_y = if zones.bottom {
+            point.y >= zones.panel_top && point.y < self.bounds.top
+        } else {
+            point.y >= self.bounds.bottom && point.y < zones.panel_bottom
+        };
         let in_panel = self.panel == Some(Island::Shelf)
             && x >= self.panel_span.left
             && x < self.panel_span.right
-            && point.y >= self.bounds.bottom
-            && point.y < hit_zones(self.hwnd.0 as isize).panel_bottom;
+            && in_panel_y;
         in_bar || in_panel
     }
 

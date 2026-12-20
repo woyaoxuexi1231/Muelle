@@ -39,7 +39,7 @@ pub(super) fn tray_overflow(gfx: &Gfx, anchor: POINT, look: Look, icons: &[Icon]
         app.suspend_companion();
         Ok(())
     });
-    let chosen = menu::show_below(gfx, main_window(), &items, anchor, look);
+    let chosen = menu::show(gfx, main_window(), &items, anchor, look, crate::fork::menubar_bottom::menu_placement());
     with_app("cerrar iconos de bandeja", App::after_menu);
     if let Some(icon) = chosen
         .and_then(|command| command.checked_sub(1))

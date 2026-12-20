@@ -437,7 +437,11 @@ impl MenuBar {
         let anchor = hit.map_or((0, 0), |(left, right, _)| {
             (
                 self.bounds.left + ((left + right) / 2.0) as i32,
-                self.bounds.bottom,
+                if crate::fork::stage::MENUBAR_AT_BOTTOM {
+                    self.bounds.top
+                } else {
+                    self.bounds.bottom
+                },
             )
         });
         let origin = launcher::Origin {
@@ -623,7 +627,11 @@ impl MenuBar {
             })
             .map(|(left, right, _)| POINT {
                 x: self.bounds.left + ((left + right) * 0.5) as i32,
-                y: self.bounds.bottom + (6.0 * self.scale).round() as i32,
+                y: if crate::fork::stage::MENUBAR_AT_BOTTOM {
+                    self.bounds.top - (6.0 * self.scale).round() as i32
+                } else {
+                    self.bounds.bottom + (6.0 * self.scale).round() as i32
+                },
             })
     }
 
@@ -645,7 +653,11 @@ impl MenuBar {
                     section,
                     POINT {
                         x: self.bounds.left + ((left + right) * 0.5) as i32,
-                        y: self.bounds.bottom + (6.0 * self.scale).round() as i32,
+                        y: if crate::fork::stage::MENUBAR_AT_BOTTOM {
+                    self.bounds.top - (6.0 * self.scale).round() as i32
+                } else {
+                    self.bounds.bottom + (6.0 * self.scale).round() as i32
+                },
                     },
                 )
             })
@@ -1092,7 +1104,11 @@ impl MenuBar {
         let (left, right, _) = self.zones.iter().find(|(_, _, action)| *action == item)?;
         Some(POINT {
             x: self.bounds.left + ((left + right) / 2.0) as i32,
-            y: self.bounds.bottom,
+            y: if crate::fork::stage::MENUBAR_AT_BOTTOM {
+                self.bounds.top
+            } else {
+                self.bounds.bottom
+            },
         })
     }
 

@@ -297,6 +297,33 @@ pub(super) fn island_providers(look: &Look) -> Vec<IslandProvider<'_>> {
         .collect()
 }
 
+thread_local! {
+    /// Set while building the bottom-docked menubar: top-mode (top, height) of
+    /// the largest popup created in this build, used for input mapping.
+    static LAST_BOTTOM_POPUP: std::cell::Cell<Option<(f32, f32)>> =
+        const { std::cell::Cell::new(None) };
+}
+
+pub(super) fn reset_bottom_popup() {
+    LAST_BOTTOM_POPUP.with(|slot| slot.set(None));
+}
+
+pub(super) fn last_bottom_popup() -> Option<(f32, f32)> {
+    LAST_BOTTOM_POPUP.with(|slot| slot.get())
+}
+
+fn record_bottom_popup(top: f32, height: f32) {
+    LAST_BOTTOM_POPUP.with(|slot| {
+        let keep = match slot.get() {
+            Some((_, old)) => old >= height,
+            None => false,
+        };
+        if !keep {
+            slot.set(Some((top, height)));
+        }
+    });
+}
+
 pub(super) fn popup_surface(
     gfx: &Gfx,
     theme: Theme,
@@ -310,7 +337,16 @@ pub(super) fn popup_surface(
     let panel = theme.panel(gfx, size, radius, geometry.scale)?;
     let popup = c.CreateContainerVisual()?;
     popup.SetSize(size)?;
-    popup.SetOffset(Vector3::new(geometry.left.round(), geometry.top, 0.0))?;
+    let top = if crate::fork::stage::MENUBAR_AT_BOTTOM {
+        record_bottom_popup(geometry.top, height);
+        // Mirror the popup above the bar: the root itself is shifted down by
+        // (visual_height - bar_height) in render::build.
+        let bar_height = (super::HEIGHT * geometry.scale).round();
+        -(geometry.top - bar_height + height)
+    } else {
+        geometry.top
+    };
+    popup.SetOffset(Vector3::new(geometry.left.round(), top, 0.0))?;
     let children = popup.Children()?;
     let mask = c.CreateNineGridBrush()?;
     mask.SetSource(&gfx.rounded_mask(radius)?)?;

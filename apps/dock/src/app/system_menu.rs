@@ -290,7 +290,7 @@ pub(crate) fn show(request: Request, owner: HWND) -> Option<Outside> {
     } = request;
     let below = |items: &[MenuItem]| match spring {
         Some(origin) => menu::show_springing(&gfx, owner, items, anchor, look, origin),
-        None => menu::show_below(&gfx, owner, items, anchor, look),
+        None => menu::show(&gfx, owner, items, anchor, look, crate::fork::menubar_bottom::menu_placement()),
     };
     let (apps, peers) = running(&windows, &shown, &explorer_id());
     // Held before the menu opens: the app in front is the one meant.
@@ -383,14 +383,18 @@ impl App {
             .menubar
             .as_mut()
             .and_then(|bar| bar.bar_at(button).system_menu_origin())
-            .filter(|_| system::animations_enabled());
+            .filter(|_| system::animations_enabled() && !crate::fork::stage::MENUBAR_AT_BOTTOM);
         self.menu_open = true;
         self.render()?;
         Ok(Some(Outside::SystemMenu(Request {
             gfx: self.gfx.clone(),
             anchor: POINT {
                 x: button.left,
-                y: button.bottom + GAP,
+                y: if crate::fork::stage::MENUBAR_AT_BOTTOM {
+                    button.top - GAP
+                } else {
+                    button.bottom + GAP
+                },
             },
             look: appearance::menu_bar(),
             spring,

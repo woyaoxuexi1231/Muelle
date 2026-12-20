@@ -146,8 +146,10 @@ fn native_tray_icons_build_their_own_click_zones() -> Result<()> {
 #[test]
 fn each_bar_keeps_its_own_popup_clicks() {
     let laptop = HitZones {
+        bottom: false,
         bar_top: 0,
         bar_bottom: 35,
+        panel_top: 35,
         triggers: (700, 1200),
         usage: (0, 0),
         panel: (650, 1250),
@@ -156,8 +158,10 @@ fn each_bar_keeps_its_own_popup_clicks() {
         shelf: (1206, 1260),
     };
     let monitor = HitZones {
+        bottom: false,
         bar_top: 0,
         bar_bottom: 28,
+        panel_top: 28,
         triggers: (2650, 3050),
         usage: (0, 0),
         panel: (2600, 3100),

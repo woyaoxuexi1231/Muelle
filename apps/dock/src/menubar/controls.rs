@@ -210,7 +210,7 @@ impl MenuBar {
         }
         let (x, y) = (
             (point.x - self.bounds.left) as f32,
-            (point.y - self.bounds.top) as f32,
+            crate::fork::menubar_bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32,
         );
         if self.scroll_volume_at(gfx, x, y, delta)? {
             return Ok(true);

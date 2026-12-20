@@ -339,9 +339,14 @@ impl MenuBar {
     pub fn tint_row(&self, screen: RECT, scale: f32) -> Option<i32> {
         // Below the floating bar and its gap, on the first row of the stage.
         let gap = (crate::fork::stage::GAP_LOGICAL * scale).round() as i32;
-        self.panel
-            .is_none()
-            .then(|| screen.top + gap + Self::strip_height(scale) + gap + 2)
+        let height = Self::strip_height(scale);
+        self.panel.is_none().then(|| {
+            if crate::fork::stage::MENUBAR_AT_BOTTOM {
+                screen.bottom - gap - height - gap - 2
+            } else {
+                screen.top + gap + height + gap + 2
+            }
+        })
     }
 
     /// Takes `color`, read from the window `source`; `None` returns the bar
@@ -372,8 +377,13 @@ impl MenuBar {
         }
         let inset = (6.0 * scale).round().max(2.0) as i32;
         let x = screen.left + gap;
-        let top_row = screen.top + gap + inset;
-        let bottom_row = screen.top + gap + height - inset;
+        let bar_top = if crate::fork::stage::MENUBAR_AT_BOTTOM {
+            screen.bottom - gap - height
+        } else {
+            screen.top + gap
+        };
+        let top_row = bar_top + inset;
+        let bottom_row = bar_top + height - inset;
         let top = crate::fork::sample::row_luma(x, top_row, width)?;
         let bottom = crate::fork::sample::row_luma(x, bottom_row, width).unwrap_or_else(|| top.clone());
         const BINS: usize = 192;

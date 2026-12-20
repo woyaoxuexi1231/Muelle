@@ -251,7 +251,7 @@ impl MenuBar {
             self.release_library_search(gfx, Some(x))?;
         }
         if self.library_drag.is_some() {
-            let y = (point.y - self.bounds.top) as f32;
+            let y = crate::fork::menubar_bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32;
             self.drag_library_scroll(gfx, y)?;
             if primary_button_pressed() {
                 return Ok(());
@@ -259,7 +259,7 @@ impl MenuBar {
             self.release_library_scroll(gfx, Some(y))?;
         }
         if let Some(span) = self.volume_drag {
-            let y = (point.y - self.bounds.top) as f32;
+            let y = crate::fork::menubar_bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32;
             self.queue_volume(span, x, y);
             // A nonactivating background window may not receive mouse-up
             // outside its visible bounds. Reuse the existing popup pointer
@@ -280,11 +280,16 @@ impl MenuBar {
             && point.y < self.bounds.bottom;
         // Include the gap between the island and its popup so crossing it
         // does not close the popup before the pointer reaches its controls.
+        let zones = hit_zones(self.hwnd.0 as isize);
+        let in_panel_y = if zones.bottom {
+            point.y >= zones.panel_top && point.y < self.bounds.top
+        } else {
+            point.y >= self.bounds.bottom && point.y < zones.panel_bottom
+        };
         let within_panel = self.panel.is_some()
             && x >= self.panel_span.left
             && x < self.panel_span.right
-            && point.y >= self.bounds.bottom
-            && point.y < hit_zones(self.hwnd.0 as isize).panel_bottom;
+            && in_panel_y;
         if (within_bar || within_panel) && self.hide_until.is_some() {
             self.hover(gfx, true)?;
         } else if !within_bar && !within_panel {
@@ -530,7 +535,7 @@ impl MenuBar {
         point: POINT,
     ) -> Result<()> {
         let x = (point.x - self.bounds.left) as f32;
-        let y = (point.y - self.bounds.top) as f32;
+        let y = crate::fork::menubar_bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32;
         if self.hovered_island_trigger(x, y) != Some(island) {
             return Ok(());
         }
@@ -761,19 +766,35 @@ impl MenuBar {
         // includes the gaps above and below the floating bar, so the middle
         // stage starts below the rounded bar with a visible gap.
         let gap = (crate::fork::stage::GAP_LOGICAL * self.scale).round() as i32;
+        let bottom_bar = crate::fork::stage::MENUBAR_AT_BOTTOM;
+        let top_anchor = crate::fork::menu_guard::top_anchor().unwrap_or(HWND_TOPMOST);
+        // Bottom-docked status bar: the dock reserves the whole bottom stack;
+        // the bar only keeps the narrow top stage margin.
         let strip = if self.reserves() {
-            bar_height + gap * 2
+            if bottom_bar { gap } else { bar_height + gap * 2 }
         } else {
             0
         };
         if let Some(appbar) = &mut self.appbar {
-            let monitor = RECT {
-                left: bounds.left - gap,
-                top: bounds.top - gap,
-                right: bounds.right + gap,
-                bottom: bounds.bottom + gap,
-            };
-            appbar.reserve(Edge::Top, monitor, strip);
+            if bottom_bar {
+                let centre = POINT {
+                    x: (bounds.left + bounds.right) / 2,
+                    y: (bounds.top + bounds.bottom) / 2,
+                };
+                let screen = muelle_shell::system::monitor_at(centre).map_or(
+                    RECT { left: 0, top: 0, right: 0, bottom: 0 },
+                    |m| m.screen,
+                );
+                appbar.reserve(Edge::Top, screen, strip);
+            } else {
+                let monitor = RECT {
+                    left: bounds.left - gap,
+                    top: bounds.top - gap,
+                    right: bounds.right + gap,
+                    bottom: bounds.bottom + gap,
+                };
+                appbar.reserve(Edge::Top, monitor, strip);
+            }
         }
         // Hidden, the bar keeps no window on screen, not even a thin strip:
         // a strip along the top edge took the clicks meant for the close
@@ -783,11 +804,21 @@ impl MenuBar {
         // px bar strip while idle, expanding only while a popup is open) so
         // window-capture tools never snap to an invisible 620 px topmost box
         // covering the top half of the screen (issue #250).
-        let target_rect = RECT {
-            left: bounds.left,
-            top: bounds.top,
-            right: bounds.right,
-            bottom: bounds.top + self.visual_height.max(bar_height),
+        let visual_h = self.visual_height.max(bar_height);
+        let target_rect = if bottom_bar {
+            RECT {
+                left: bounds.left,
+                top: bounds.bottom - visual_h,
+                right: bounds.right,
+                bottom: bounds.bottom,
+            }
+        } else {
+            RECT {
+                left: bounds.left,
+                top: bounds.top,
+                right: bounds.right,
+                bottom: bounds.top + visual_h,
+            }
         };
         // SAFETY: Our own live window.
         unsafe {
@@ -801,7 +832,7 @@ impl MenuBar {
                 };
                 SetWindowPos(
                     self.hwnd,
-                    Some(HWND_TOPMOST),
+                    Some(top_anchor),
                     target_rect.left,
                     target_rect.top,
                     target_rect.right - target_rect.left,
@@ -820,7 +851,7 @@ impl MenuBar {
                 // the HWND height, avoiding the 1-frame DWM resize flicker.
                 SetWindowPos(
                     self.hwnd,
-                    Some(HWND_TOPMOST),
+                    Some(top_anchor),
                     0,
                     0,
                     0,
@@ -835,7 +866,7 @@ impl MenuBar {
                 self.pending_shrink = false;
                 SetWindowPos(
                     self.hwnd,
-                    Some(HWND_TOPMOST),
+                    Some(top_anchor),
                     0,
                     0,
                     0,
@@ -852,7 +883,7 @@ impl MenuBar {
                 };
                 SetWindowPos(
                     self.hwnd,
-                    Some(HWND_TOPMOST),
+                    Some(top_anchor),
                     target_rect.left,
                     target_rect.top,
                     target_rect.right - target_rect.left,
@@ -905,12 +936,23 @@ impl MenuBar {
         if !on_screen {
             return Ok(());
         }
-        let target_rect = RECT {
-            left: bounds.left,
-            top: bounds.top,
-            right: bounds.right,
-            bottom: bounds.top + self.visual_height.max(bar_height),
+        let visual_h = self.visual_height.max(bar_height);
+        let target_rect = if crate::fork::stage::MENUBAR_AT_BOTTOM {
+            RECT {
+                left: bounds.left,
+                top: bounds.bottom - visual_h,
+                right: bounds.right,
+                bottom: bounds.bottom,
+            }
+        } else {
+            RECT {
+                left: bounds.left,
+                top: bounds.top,
+                right: bounds.right,
+                bottom: bounds.top + visual_h,
+            }
         };
+        let top_anchor = crate::fork::menu_guard::top_anchor().unwrap_or(HWND_TOPMOST);
         if self.placed_window == Some((target_rect, true)) {
             return Ok(());
         }
@@ -918,7 +960,7 @@ impl MenuBar {
         unsafe {
             SetWindowPos(
                 self.hwnd,
-                Some(HWND_TOPMOST),
+                Some(top_anchor),
                 target_rect.left,
                 target_rect.top,
                 target_rect.right - target_rect.left,
