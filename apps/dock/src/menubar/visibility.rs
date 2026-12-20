@@ -251,7 +251,7 @@ impl MenuBar {
             self.release_library_search(gfx, Some(x))?;
         }
         if self.library_drag.is_some() {
-            let y = crate::fork::menubar_bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32;
+            let y = crate::menubar::bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32;
             self.drag_library_scroll(gfx, y)?;
             if primary_button_pressed() {
                 return Ok(());
@@ -259,7 +259,7 @@ impl MenuBar {
             self.release_library_scroll(gfx, Some(y))?;
         }
         if let Some(span) = self.volume_drag {
-            let y = crate::fork::menubar_bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32;
+            let y = crate::menubar::bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32;
             self.queue_volume(span, x, y);
             // A nonactivating background window may not receive mouse-up
             // outside its visible bounds. Reuse the existing popup pointer
@@ -535,7 +535,7 @@ impl MenuBar {
         point: POINT,
     ) -> Result<()> {
         let x = (point.x - self.bounds.left) as f32;
-        let y = crate::fork::menubar_bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32;
+        let y = crate::menubar::bottom::logical_from_screen(self.hwnd, self.bounds.top, point.y) as f32;
         if self.hovered_island_trigger(x, y) != Some(island) {
             return Ok(());
         }
@@ -764,8 +764,10 @@ impl MenuBar {
         // Bottom-docked status bar: the dock reserves the whole bottom stack;
         // the bar only reserves the narrow top stage margin so the stage does
         // not touch the screen edge.
-        let gap = (crate::fork::stage::GAP_LOGICAL * self.scale).round() as i32;
-        let top_anchor = crate::fork::menu_guard::top_anchor().unwrap_or(HWND_TOPMOST);
+        let gap = (crate::stage::GAP_LOGICAL * self.scale).round() as i32;
+        let top_anchor = crate::stage::preview_hwnd()
+            .or_else(crate::menu_guard::top_anchor)
+            .unwrap_or(HWND_TOPMOST);
         let strip = if self.reserves() { gap } else { 0 };
         if let Some(appbar) = &mut self.appbar {
             let centre = POINT {
@@ -887,7 +889,7 @@ impl MenuBar {
         edge_watch::set_menu_bar(self.hwnd, (self.visible && hidden).then_some(bounds));
         // The bar just re-asserted itself topmost; keep the rounded screen
         // corners above it.
-        crate::fork::screen_corners::raise_above();
+        crate::screen_corners::raise_above();
         self.release_music_if_hidden();
         self.sync_outside_click_hook()
     }
@@ -916,7 +918,9 @@ impl MenuBar {
             right: bounds.right,
             bottom: bounds.bottom,
         };
-        let top_anchor = crate::fork::menu_guard::top_anchor().unwrap_or(HWND_TOPMOST);
+        let top_anchor = crate::stage::preview_hwnd()
+            .or_else(crate::menu_guard::top_anchor)
+            .unwrap_or(HWND_TOPMOST);
         if self.placed_window == Some((target_rect, true)) {
             return Ok(());
         }
@@ -933,7 +937,7 @@ impl MenuBar {
             )?;
         }
         self.placed_window = Some((target_rect, true));
-        crate::fork::screen_corners::raise_above();
+        crate::screen_corners::raise_above();
         Ok(())
     }
 

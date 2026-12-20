@@ -128,7 +128,7 @@ pub(super) unsafe extern "system" fn mirror_proc(
         let y = (l.0 >> 16) as i16 as i32;
         (
             (l.0 & 0xFFFF) as i16 as f32,
-            crate::fork::menubar_bottom::to_logical_y(hwnd, y) as f32,
+            crate::menubar::bottom::to_logical_y(hwnd, y) as f32,
         )
     };
     let event = match msg {
@@ -246,24 +246,24 @@ pub(super) unsafe extern "system" fn bar_proc(
         TRAY_CHANGED => app::menu_bar_tray_changed(false),
         TRAY_REGISTRY_CHANGED => app::menu_bar_tray_changed(true),
         WM_RBUTTONUP => {
-            let y = crate::fork::menubar_bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32);
+            let y = crate::menubar::bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32);
             app::menu_bar_tray_context((l.0 & 0xFFFF) as i16 as f32, y as f32)
         }
         WM_LBUTTONDOWN => {
             launcher::note_menu_bar_press();
-            let y = crate::fork::menubar_bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32);
+            let y = crate::menubar::bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32);
             app::menu_bar_slider_press((l.0 & 0xFFFF) as i16 as f32, y as f32);
         }
         WM_LBUTTONUP => {
             let x = (l.0 & 0xFFFF) as i16;
-            let y = crate::fork::menubar_bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32) as f32;
+            let y = crate::menubar::bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32) as f32;
             if !app::menu_bar_slider_release(Some((f32::from(x), y))) {
                 app::menu_bar_clicked(f32::from(x), y);
             }
         }
         WM_MOUSEMOVE => {
             let x = (l.0 & 0xFFFF) as i16;
-            let y = crate::fork::menubar_bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32);
+            let y = crate::menubar::bottom::to_logical_y(hwnd, (l.0 >> 16) as i16 as i32);
             app::menu_bar_pointer_moved(f32::from(x), y as f32);
         }
         WM_MOUSELEAVE => app::menu_bar_check_pointer(),

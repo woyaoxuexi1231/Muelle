@@ -15,7 +15,7 @@ use windows::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, IDC_ARROW, LoadCursorW,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, IDC_ARROW, IsWindowVisible, LoadCursorW,
             RegisterClassW, RegisterWindowMessageW, WINDOW_EX_STYLE, WNDCLASSW, WS_EX_NOACTIVATE,
             WS_EX_TOOLWINDOW, WS_POPUP,
         },
@@ -55,6 +55,9 @@ static DOCK_VISUAL: AtomicIsize = AtomicIsize::new(0);
 /// The primary status bar window. The dock stack is kept below it so the
 /// bottom status bar wins hit-testing where the dock's invisible room overlaps it.
 static MENUBAR: AtomicIsize = AtomicIsize::new(0);
+
+/// Live multi-window preview window, kept above the menubar/dock stack.
+static PREVIEW: AtomicIsize = AtomicIsize::new(0);
 
 
 /// Records the dock's visual window handle (0 when gone).
@@ -170,4 +173,19 @@ pub fn set_menubar(hwnd: isize) {
 pub fn menubar_hwnd() -> Option<HWND> {
     let raw = MENUBAR.load(Ordering::Relaxed);
     (raw != 0).then(|| HWND(raw as *mut core::ffi::c_void))
+}
+/// Records the live preview window handle (0 when closed).
+pub fn set_preview(hwnd: isize) {
+    PREVIEW.store(hwnd, Ordering::Relaxed);
+}
+
+/// The live preview window handle, if one is open and visible.
+pub fn preview_hwnd() -> Option<HWND> {
+    let raw = PREVIEW.load(Ordering::Relaxed);
+    if raw == 0 {
+        return None;
+    }
+    let hwnd = HWND(raw as *mut core::ffi::c_void);
+    // SAFETY: read-only liveness/visibility query on our own window handle.
+    unsafe { IsWindowVisible(hwnd).as_bool() }.then_some(hwnd)
 }

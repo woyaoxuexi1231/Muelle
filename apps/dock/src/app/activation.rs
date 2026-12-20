@@ -267,7 +267,7 @@ impl App {
         self.stage
             .as_ref()
             .filter(|stage| stage.key.screen == screen)
-            .and_then(|_| crate::fork::window_corners::frame_window())
+            .and_then(|_| crate::window_corners::frame_window())
     }
 
     fn flight_behind_for(&self, screen: RECT, allow_over_thumbnails: bool) -> Option<HWND> {

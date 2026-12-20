@@ -37,7 +37,7 @@ use super::{
     shorten, system_menu, window_of, with_app, with_app_then,
 };
 
-#[path = "../fork/menus_extra.rs"]
+#[path = "tray_overflow.rs"]
 mod extra;
 
 pub(super) fn run_outside(outside: Outside) {
@@ -142,7 +142,7 @@ pub(super) fn run_outside(outside: Outside) {
                 app.suspend_companion();
                 Ok(())
             });
-            let chosen = menu::show(&gfx, owner, &items, anchor, look, crate::fork::menubar_bottom::menu_placement());
+            let chosen = menu::show(&gfx, owner, &items, anchor, look, crate::menubar::bottom::menu_placement());
             with_app("cerrar selector de teclado", App::after_menu);
             if chosen == Some(SETTINGS) {
                 submit(ShellAction::Open {
@@ -200,7 +200,7 @@ pub(super) fn run_outside(outside: Outside) {
                 app.suspend_companion();
                 Ok(())
             });
-            let chosen = menu::show(&gfx, main_window(), &items, anchor, look, crate::fork::menubar_bottom::menu_placement());
+            let chosen = menu::show(&gfx, main_window(), &items, anchor, look, crate::menubar::bottom::menu_placement());
             with_app("cerrar menú de la isla", App::after_menu);
             match chosen {
                 Some(HIDE) => with_app("ocultar parte de la isla", |app| {

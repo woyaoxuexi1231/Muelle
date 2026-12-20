@@ -259,7 +259,7 @@ impl MenuBar {
             .find(|(left, right, _)| x >= *left && x < *right)
             && let Some(tray) = &self.tray
         {
-            crate::fork::menu_guard::begin();
+            crate::menu_guard::begin();
             tray.invoke(*id, true);
         }
     }

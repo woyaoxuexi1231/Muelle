@@ -310,6 +310,7 @@ impl MultiWindowView {
                 None,
             )?
         };
+        crate::stage::set_preview(hwnd.0 as isize);
         let mut view = Self {
             app_id,
             hwnd,
@@ -828,6 +829,7 @@ impl MultiWindowView {
 
 impl Drop for MultiWindowView {
     fn drop(&mut self) {
+        crate::stage::set_preview(0);
         self.clear_peek();
         // Release DWM relationships and composition target before the HWND.
         self.thumbnails.sync(&[]);

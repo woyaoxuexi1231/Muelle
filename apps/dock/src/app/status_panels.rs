@@ -1,4 +1,4 @@
-//! Fork-only status panels: Muelle's own Wi-Fi list, control center and
+//! Custom status panels: Muelle's own Wi-Fi list, control center and
 //! calendar flyout. Called from the thin upstream dispatcher in
 //! `app/status_menus.rs`.
 
@@ -8,7 +8,7 @@ use windows::Win32::Foundation::POINT;
 use super::{App, lifecycle::main_window, with_app};
 use crate::{
     appearance::Look,
-    fork::wifi,
+    wifi,
     gfx::Gfx,
     menu::{self, MenuItem},
     menubar::StatusMenu,
@@ -23,7 +23,7 @@ const CC_BLUETOOTH: u32 = 510;
 const CC_POWER: u32 = 520;
 const MAX_NETWORKS: usize = 24;
 
-/// Handles the fork-only panels; returns false for the upstream sound/power
+/// Handles the custom panels; returns false for the upstream sound/power
 /// menus so the original implementation runs unchanged.
 pub(super) fn show(gfx: &Gfx, anchor: POINT, look: Look, kind: StatusMenu) -> bool {
     if !matches!(
@@ -38,7 +38,7 @@ pub(super) fn show(gfx: &Gfx, anchor: POINT, look: Look, kind: StatusMenu) -> bo
             app.suspend_companion();
             Ok(())
         });
-        let notifications = crate::fork::calendar::show(gfx, main_window(), anchor, look);
+        let notifications = crate::menubar::calendar::show(gfx, main_window(), anchor, look);
         with_app("cerrar menú de estado", App::after_menu);
         if notifications {
             muelle_shell::launcher::open_notifications();
@@ -61,7 +61,7 @@ pub(super) fn show(gfx: &Gfx, anchor: POINT, look: Look, kind: StatusMenu) -> bo
         app.suspend_companion();
         Ok(())
     });
-    let chosen = menu::show(gfx, main_window(), &items, anchor, look, crate::fork::menubar_bottom::menu_placement());
+    let chosen = menu::show(gfx, main_window(), &items, anchor, look, crate::menubar::bottom::menu_placement());
     with_app("cerrar menú de estado", App::after_menu);
     let Some(command) = chosen else {
         return true;
@@ -158,7 +158,7 @@ fn control_center_items() -> Vec<MenuItem> {
     let connected = wifi::networks()
         .into_iter()
         .find(|network| network.connected);
-    let wifi_on = crate::fork::bluetooth_extra::kind_enabled(RadioKind::WiFi)
+    let wifi_on = crate::bluetooth_extra::kind_enabled(RadioKind::WiFi)
         .unwrap_or_else(|| connected.is_some());
     let wifi_label = if let Some(network) = &connected {
         format!("WLAN   {}", network.ssid)
@@ -167,7 +167,7 @@ fn control_center_items() -> Vec<MenuItem> {
     } else {
         "WLAN   已关闭".to_owned()
     };
-    let bluetooth = crate::fork::bluetooth_extra::kind_enabled(RadioKind::Bluetooth);
+    let bluetooth = crate::bluetooth_extra::kind_enabled(RadioKind::Bluetooth);
     let (bluetooth_label, bluetooth_checked, bluetooth_enabled) = match bluetooth {
         Some(true) => ("蓝牙   已开启".to_owned(), true, true),
         Some(false) => ("蓝牙   已关闭".to_owned(), false, true),
@@ -209,8 +209,8 @@ fn choose_control_center(
             show(gfx, anchor, look, StatusMenu::Network);
         }
         CC_BLUETOOTH => {
-            let on = crate::fork::bluetooth_extra::kind_enabled(RadioKind::Bluetooth).unwrap_or(false);
-            if !crate::fork::bluetooth_extra::set_kind(RadioKind::Bluetooth, !on) {
+            let on = crate::bluetooth_extra::kind_enabled(RadioKind::Bluetooth).unwrap_or(false);
+            if !crate::bluetooth_extra::set_kind(RadioKind::Bluetooth, !on) {
                 open(StatusMenu::ControlCenter);
             }
         }

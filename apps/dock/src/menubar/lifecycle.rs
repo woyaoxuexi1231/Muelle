@@ -338,7 +338,7 @@ impl MenuBar {
     /// starts. `None` while a popup of the bar covers it.
     pub fn tint_row(&self, screen: RECT, scale: f32) -> Option<i32> {
         // Below the floating bar and its gap, on the first row of the stage.
-        let gap = (crate::fork::stage::GAP_LOGICAL * scale).round() as i32;
+        let gap = (crate::stage::GAP_LOGICAL * scale).round() as i32;
         let height = Self::strip_height(scale);
         self.panel
             .is_none()
@@ -365,7 +365,7 @@ impl MenuBar {
     /// profile. The padding is free of text and icons, so the screen shows the
     /// actual blurred backdrop even over a multi-colour wallpaper.
     pub fn sample_backdrop(&self, screen: RECT, scale: f32) -> Option<Vec<u8>> {
-        let gap = (crate::fork::stage::GAP_LOGICAL * scale).round() as i32;
+        let gap = (crate::stage::GAP_LOGICAL * scale).round() as i32;
         let height = Self::strip_height(scale);
         let width = (screen.right - screen.left) - 2 * gap;
         if width <= 0 || height <= 0 {
@@ -376,8 +376,8 @@ impl MenuBar {
         let bar_top = screen.bottom - gap - height;
         let top_row = bar_top + inset;
         let bottom_row = bar_top + height - inset;
-        let top = crate::fork::sample::row_luma(x, top_row, width)?;
-        let bottom = crate::fork::sample::row_luma(x, bottom_row, width).unwrap_or_else(|| top.clone());
+        let top = crate::menubar::sample::row_luma(x, top_row, width)?;
+        let bottom = crate::menubar::sample::row_luma(x, bottom_row, width).unwrap_or_else(|| top.clone());
         const BINS: usize = 192;
         let mut raw = Vec::with_capacity(BINS);
         for bin in 0..BINS {

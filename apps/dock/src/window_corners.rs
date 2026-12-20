@@ -38,7 +38,7 @@ use windows::{
             Shell::SHCreateMemStream,
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowExW,
-                FindWindowW, GetParent, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST, IsWindowVisible, ShowWindow, SW_SHOWNOACTIVATE,
+                FindWindowW, GetParent, GetWindow, GetWindowLongPtrW, GetWindowRect, GW_HWNDPREV, HWND_BOTTOM, HWND_TOPMOST, IsWindowVisible, ShowWindow, SW_SHOWNOACTIVATE,
                 IDC_ARROW, IsWindow, LoadCursorW, LWA_ALPHA, MA_NOACTIVATE,
                 RegisterClassW, GWL_EXSTYLE, GWL_STYLE, SetLayeredWindowAttributes, SetParent,
                 SetWindowLongPtrW, WS_CHILD, SPI_GETDESKWALLPAPER,
@@ -192,7 +192,7 @@ impl WindowCorners {
             self.hide();
             return;
         }
-        let radius = (crate::fork::stage::STAGE_RADIUS_LOGICAL * monitor.scale)
+        let radius = (crate::stage::STAGE_RADIUS_LOGICAL * monitor.scale)
             .round()
             .max(1.0) as i32;
         if self.frame.is_none() {
@@ -394,7 +394,7 @@ impl WindowCorners {
 /// menu bar are never covered; falls back to plain topmost when the dock
 /// window is not known.
 fn show_below_dock(hwnd: HWND, show: bool) {
-    let dock_visual = crate::fork::stage::dock_visual();
+    let dock_visual = crate::stage::dock_visual();
     let after = if dock_visual != 0 {
         HWND(dock_visual as *mut c_void)
     } else {
@@ -406,6 +406,15 @@ fn show_below_dock(hwnd: HWND, show: bool) {
     }
     // SAFETY: our own window and a topmost window handle from this process.
     unsafe {
+        // Already settled below the dock: skip the SetWindowPos. Doing it
+        // unconditionally every 120 ms timer churned the topmost band and made
+        // dock hover animations and the multi-window previews flicker.
+        if IsWindowVisible(hwnd).as_bool()
+            && !show
+            && GetWindow(hwnd, GW_HWNDPREV).is_ok_and(|prev| prev == after)
+        {
+            return;
+        }
         let placed = SetWindowPos(hwnd, Some(after), 0, 0, 0, 0, flags);
         if show && (placed.is_err() || !IsWindowVisible(hwnd).as_bool()) {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -519,6 +528,13 @@ fn place_glass(hwnd: HWND, stage: &RECT, width: i32, height: i32) {
             return;
         };
         let after = layers.icons.unwrap_or(HWND_BOTTOM);
+        let mut current = RECT::default();
+        if IsWindowVisible(hwnd).as_bool()
+            && GetWindowRect(hwnd, &mut current).is_ok()
+            && current == *stage
+        {
+            return;
+        }
         let _ = SetWindowPos(
             hwnd,
             Some(after),

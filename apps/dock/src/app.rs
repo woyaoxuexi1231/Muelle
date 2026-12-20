@@ -36,8 +36,7 @@ mod previews;
 mod recent_dedup;
 mod rendering;
 mod status_menus;
-#[path = "fork/status_menus.rs"]
-mod fork_status_menus;
+mod status_panels;
 mod system_menu;
 mod tint;
 mod visibility;
@@ -955,11 +954,11 @@ pub(crate) struct App {
     /// Bottom-right corner hit target that toggles Show Desktop (issue #211).
     desktop_corner: Option<crate::desktop_corner::DesktopCorner>,
     /// Rounded screen-corner masks drawn by the dock itself.
-    screen_corners: Option<crate::fork::screen_corners::ScreenCorners>,
+    screen_corners: Option<crate::screen_corners::ScreenCorners>,
     /// Rounded corner masks painted over the foreground maximized window.
-    window_corners: crate::fork::window_corners::WindowCorners,
+    window_corners: crate::window_corners::WindowCorners,
     /// Side gutters that keep the maximized stage inset from the screen edges.
-    stage_edges: Option<crate::fork::stage::StageEdges>,
+    stage_edges: Option<crate::stage::StageEdges>,
     edge_watch: Option<EdgeWatch>,
     /// The display a hiding dock was last brought to by resting the pointer
     /// on its edge, as its screen rectangle. Forgotten when the displays

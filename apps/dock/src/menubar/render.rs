@@ -152,7 +152,7 @@ impl MenuBar {
 
     pub(super) fn build(&mut self, gfx: &Gfx, look: &Look) -> Result<()> {
         if self.mirror.is_none() {
-            crate::fork::stage::set_menubar(self.hwnd.0 as isize);
+            crate::stage::set_menubar(self.hwnd.0 as isize);
         }
         self.music_bars.clear();
         let c = &gfx.compositor;
@@ -161,7 +161,7 @@ impl MenuBar {
         let height = px(HEIGHT);
         // Float the bar: inset from the screen edges so the wallpaper shows
         // around the rounded capsule, like a dock at the top.
-        let gap = px(crate::fork::stage::GAP_LOGICAL) as i32;
+        let gap = px(crate::stage::GAP_LOGICAL) as i32;
         let full = look.screen;
         // Bottom-docked status bar: same inset from the screen edges, riding
         // on the bottom edge with popups opening upward.
@@ -712,16 +712,16 @@ impl MenuBar {
         let panel = bottom_popup.map(|(old_top, popup_h)| {
             let client_top =
                 (bar_client_top as f32 - (old_top - height + popup_h)).round() as i32;
-            crate::fork::menubar_bottom::PanelMap {
+            crate::menubar::bottom::PanelMap {
                 client_top,
                 client_bottom: client_top + popup_h.round() as i32,
                 logical_top: old_top.round() as i32,
                 bar_height: height.round() as i32,
             }
         });
-        crate::fork::menubar_bottom::set(
+        crate::menubar::bottom::set(
             self.hwnd,
-            Some(crate::fork::menubar_bottom::Transform {
+            Some(crate::menubar::bottom::Transform {
                 bar_client_top,
                 screen_top: screen.top - bar_client_top,
                 panel,
@@ -1089,7 +1089,7 @@ impl MenuBar {
                             (
                                 provider,
                                 look.screen.left
-                                    + px(crate::fork::stage::GAP_LOGICAL) as i32
+                                    + px(crate::stage::GAP_LOGICAL) as i32
                                     + (span.left + x) as i32,
                             )
                         })

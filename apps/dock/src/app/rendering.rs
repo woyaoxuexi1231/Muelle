@@ -80,8 +80,9 @@ fn place_dock_stack_atomically(
     // SAFETY: Every HWND in the batch is owned by this UI thread.
     unsafe {
         let mut hdwp = BeginDeferWindowPos(count)?;
-        let mut after = crate::fork::stage::menubar_hwnd()
-        .or_else(crate::fork::menu_guard::top_anchor)
+        let mut after = crate::stage::menubar_hwnd()
+        .or_else(crate::stage::preview_hwnd)
+        .or_else(crate::menu_guard::top_anchor)
         .unwrap_or(HWND_TOPMOST);
         if let Some((corner_hwnd, rect)) = corner {
             hdwp = DeferWindowPos(
@@ -481,7 +482,7 @@ impl App {
         // Position relative to the screen, not the work area; the work area
         // already excludes the strip reserved by the dock.
         let margin = if edge == DockEdge::Bottom {
-    crate::fork::stage::bottom_stack_margin(scale)
+    crate::stage::bottom_stack_margin(scale)
 } else {
     px(key.edge_gap as f32)
 };

@@ -274,7 +274,7 @@ pub fn run() -> Result<()> {
             None,
         )?;
         let (visual, target) = create_visual_surface(&gfx, false)?;
-        crate::fork::stage::set_dock_visual(visual.0 as isize);
+        crate::stage::set_dock_visual(visual.0 as isize);
 
         muelle_shell::log::line("inicio: configuración y servicios de Windows");
         muelle_config::migrate_legacy_folder();
@@ -363,7 +363,7 @@ pub fn run() -> Result<()> {
             dock_mirrors: Vec::new(),
             desktop_corner: None,
             screen_corners: None,
-            window_corners: crate::fork::window_corners::WindowCorners::default(),
+            window_corners: crate::window_corners::WindowCorners::default(),
             stage_edges: None,
             edge_watch: None,
             dock_display,

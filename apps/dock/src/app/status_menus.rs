@@ -34,8 +34,8 @@ pub(super) fn battery_has_menu() -> bool {
 
 pub(super) fn show(gfx: &Gfx, anchor: POINT, look: crate::appearance::Look, kind: StatusMenu) {
     // Fork-only panels (Wi-Fi list, control center, calendar) live in
-    // `crate::fork::status_menus`; the upstream sound/power menus continue below.
-    if super::fork_status_menus::show(gfx, anchor, look, kind) {
+    // `app::status_panels`; the upstream sound/power menus continue below.
+    if super::status_panels::show(gfx, anchor, look, kind) {
         return;
     }
     let (items, outputs, inputs) = match kind {
@@ -63,7 +63,7 @@ pub(super) fn show(gfx: &Gfx, anchor: POINT, look: crate::appearance::Look, kind
         app.suspend_companion();
         Ok(())
     });
-    let chosen = menu::show(gfx, main_window(), &items, anchor, look, crate::fork::menubar_bottom::menu_placement());
+    let chosen = menu::show(gfx, main_window(), &items, anchor, look, crate::menubar::bottom::menu_placement());
     with_app("cerrar menú de estado", App::after_menu);
     let Some(command) = chosen else {
         return;

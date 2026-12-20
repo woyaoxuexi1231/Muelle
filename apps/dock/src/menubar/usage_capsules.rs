@@ -402,7 +402,7 @@ impl MenuBar {
                 let percent = usage.main_window().map(|window| window.used_percent);
                 draw_border_gauge(gfx, &content, geometry, height, percent, *accent)?;
             }
-            let gap_px = (crate::fork::stage::GAP_LOGICAL * look.scale).round() as i32;
+            let gap_px = (crate::stage::GAP_LOGICAL * look.scale).round() as i32;
             self.usage_anchors.extend(anchors.into_iter().map(|(provider, x)| {
                 (
                     provider,
