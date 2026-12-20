@@ -818,7 +818,25 @@ impl App {
             // Runs when a window comes to the front and once it stops moving:
             // its title bar must not open, or be dropped, under the bar.
             for strip in bar.reserved_strips() {
-                tracker::keep_below(front, strip);
+                // keep_below is for a TOP menu bar: it drops a window's top
+                // below the strip when the bar would cover its title bar.
+                // Our status bar sits at the BOTTOM; applying that to it
+                // shoved any window touching its strip down to strip.bottom
+                // (below the stage/off-screen). Only protect top-mounted bars.
+                let centre = POINT {
+                    x: (strip.left + strip.right) / 2,
+                    y: (strip.top + strip.bottom) / 2,
+                };
+                let Some(screen) = muelle_shell::system::monitor_at(centre)
+                    .map(|monitor| monitor.screen)
+                else {
+                    continue;
+                };
+                let top_gap = (strip.top - screen.top).abs();
+                let bottom_gap = (screen.bottom - strip.bottom).abs();
+                if top_gap <= bottom_gap {
+                    tracker::keep_below(front, strip);
+                }
             }
             // Intelligent hiding (issue #61): the same test as the dock's,
             // against the bar's strip.
