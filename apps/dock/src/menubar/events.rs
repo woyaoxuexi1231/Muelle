@@ -244,6 +244,7 @@ impl MenuBar {
                 .as_ref()
                 .map_or_else(tray::Snapshot::default, tray::Watch::snapshot);
             self.apply_look(gfx, look)?;
+            self.refresh_pointer_tooltip();
         }
         Ok(())
     }

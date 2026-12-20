@@ -38,7 +38,7 @@ use windows::{
             Shell::SHCreateMemStream,
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowExW,
-                FindWindowW, GetParent, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST,
+                FindWindowW, GetParent, GetWindowLongPtrW, GetWindowRect, HWND_BOTTOM, HWND_TOPMOST, IsWindowVisible, ShowWindow, SW_SHOWNOACTIVATE,
                 IDC_ARROW, IsWindow, LoadCursorW, LWA_ALPHA, MA_NOACTIVATE,
                 RegisterClassW, GWL_EXSTYLE, GWL_STYLE, SetLayeredWindowAttributes, SetParent,
                 SetWindowLongPtrW, WS_CHILD, SPI_GETDESKWALLPAPER,
@@ -174,10 +174,15 @@ pub struct WindowCorners {
 impl WindowCorners {
     /// Called from the dock's timer (about every 120 ms): keeps the shell
     /// above ordinary windows (below the dock's visual window) and rebuilds it
-    /// when the stage, bar or screen geometry changes. It never hides for
-    /// other apps: the stage's rounded outline is structural, not something a
-    /// screenshot tool or a full-screen window may take away.
-    pub fn tick(&mut self) {
+    /// when the stage, bar or screen geometry changes. While a true full-screen
+    /// app is in front (video, game, presentation) the whole shell hides so the
+    /// app covers the display edge to edge.
+    pub fn tick(&mut self, fullscreen: bool) {
+        if fullscreen {
+
+            self.hide();
+            return;
+        }
         let Some(monitor) = primary_monitor() else {
             self.hide();
             return;
@@ -401,7 +406,10 @@ fn show_below_dock(hwnd: HWND, show: bool) {
     }
     // SAFETY: our own window and a topmost window handle from this process.
     unsafe {
-        let _ = SetWindowPos(hwnd, Some(after), 0, 0, 0, 0, flags);
+        let placed = SetWindowPos(hwnd, Some(after), 0, 0, 0, 0, flags);
+        if show && (placed.is_err() || !IsWindowVisible(hwnd).as_bool()) {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
     }
 }
 

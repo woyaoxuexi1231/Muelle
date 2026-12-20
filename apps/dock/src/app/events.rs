@@ -1197,7 +1197,8 @@ pub(super) unsafe extern "system" fn wndproc(
             Ok(())
         }),
         WM_TIMER if w.0 == WINDOW_CORNER_TIMER => with_app("esquinas de ventana", |app| {
-            app.window_corners.tick();
+            let fullscreen = app.fullscreen;
+            app.window_corners.tick(fullscreen);
             Ok(())
         }),
         WM_TIMER if [REFRESH_TIMER, SYNC_TIMER, TASKBAR_TIMER].contains(&w.0) => {

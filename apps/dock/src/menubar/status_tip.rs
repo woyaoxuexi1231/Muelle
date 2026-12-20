@@ -28,6 +28,8 @@ pub(super) struct StatusTip {
     owner: HWND,
     /// The icon it covers now, and what it said; `None` covers nothing.
     showing: Option<(Tip, (f32, f32))>,
+    /// Text currently committed to the tooltip control (to skip no-op updates).
+    text: String,
 }
 
 impl StatusTip {
@@ -70,6 +72,7 @@ impl StatusTip {
             window,
             owner,
             showing: None,
+            text: String::new(),
         };
         let mut text = [0u16; 1];
         let mut info = tip.info(RECT::default(), &mut text);
@@ -106,17 +109,19 @@ impl StatusTip {
         height: i32,
         text: impl FnOnce() -> String,
     ) {
-        if at == self.showing {
+        let next_text = if at.is_some() { text() } else { String::new() };
+        if at == self.showing && next_text == self.text {
             return;
         }
         self.showing = at;
+        self.text = next_text.clone();
         let rect = at.map_or_else(RECT::default, |(_, (left, right))| RECT {
             left: left as i32,
             top: 0,
             right: right.ceil() as i32,
             bottom: height,
         });
-        let mut text: Vec<u16> = if at.is_some() { text() } else { String::new() }
+        let mut text: Vec<u16> = next_text
             .encode_utf16()
             .chain([0])
             .collect();

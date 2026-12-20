@@ -18,8 +18,8 @@ use windows::{
             WindowsAndMessaging::{
                 GetCursorPos, HWND_TOPMOST, KillTimer, PostMessageW, SWP_HIDEWINDOW,
                 SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE,
-                SWP_SHOWWINDOW, SetTimer, SetWindowPos, SetWindowsHookExW, UnhookWindowsHookEx,
-                WH_MOUSE_LL,
+                SWP_SHOWWINDOW, SetTimer, SetWindowPos, SetWindowsHookExW,
+                UnhookWindowsHookEx, WH_MOUSE_LL,
             },
         },
     },
@@ -347,6 +347,18 @@ impl MenuBar {
         {
             status_tip.retell(height, text());
         }
+    }
+
+    /// Re-evaluates the hover tooltip against the current cursor position, so a
+/// live tray name/tooltip update is shown even while the pointer stays still.
+    pub(super) fn refresh_pointer_tooltip(&mut self) {
+        let mut point = POINT::default();
+        // SAFETY: Read-only cursor query and point conversion for our window.
+        if unsafe { GetCursorPos(&mut point) }.is_err() {
+            return;
+        }
+        let _ = unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(self.hwnd, &mut point) };
+        self.update_status_tip(point.x as f32, point.y as f32);
     }
 
     /// The battery, the speaker and a clock that shows only the time tell

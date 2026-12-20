@@ -791,6 +791,11 @@ impl App {
                 stage.scene.set_shimmer_visible(self.dock_on_screen())?;
             }
         }
+        // The custom stage frame/glass must also get out of the way for a true
+        // full-screen app; otherwise its topmost wallpaper mask clips the app
+        // back into the rounded stage.
+        let fullscreen_now = self.fullscreen;
+        self.window_corners.tick(fullscreen_now);
         if !fullscreen
             && (!bar_display_fullscreen || self.desktop_corner.is_none())
             && (!bar_fullscreen || self.menubar.is_none())
