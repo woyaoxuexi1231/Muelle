@@ -341,7 +341,9 @@ impl App {
         if stage.scroll_max <= 0.0 {
             return Ok(());
         }
-        let step = (stage.icon + stage.gap) * 2.0;
+        // Continuous, non-grid-aligned step so the strip glides freely and
+        // does not stop snapped onto an icon boundary after every notch.
+        let step = (stage.icon + stage.gap) * 1.618;
         let notches = delta / 120.0;
         stage.scroll.target =
             (stage.scroll.target - notches * step).clamp(0.0, stage.scroll_max);

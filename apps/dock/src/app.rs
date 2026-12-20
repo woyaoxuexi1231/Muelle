@@ -887,14 +887,73 @@ impl Stage {
                     self.scroll_first,
                     self.middle_origin,
                     self.scroll.value,
-                    self.arrow_left_x + self.arrow_w,
-                    self.arrow_right_x,
+                    self.middle_origin,
+                    self.middle_origin + middle.width - self.scroll_max,
                 )
             }),
             cursor,
             amount,
             &self.magnifier,
         )
+    }
+
+    /// The visible horizontal interval of the overflowing middle strip.
+    fn scroll_clip(&self) -> Option<(f32, f32)> {
+        if self.scroll_max <= 0.0 {
+            return None;
+        }
+        let middle = self.middle_layout.as_ref()?;
+        Some((
+            self.middle_origin,
+            self.middle_origin + middle.width - self.scroll_max,
+        ))
+    }
+
+    /// Whether an item index may receive pointer input at `cursor`.
+    /// Icons in the scrolling middle are only interactive inside the visible
+    /// clipped viewport, so scrolled-off icons hidden behind the fixed ends,
+    /// arrow blocks or the viewport edge never capture hover or clicks.
+    fn scroll_hit_allowed(&self, index: usize, cursor: f32) -> bool {
+        if self.scroll_max <= 0.0 || index < self.scroll_first || index >= self.scroll_last {
+            return true;
+        }
+        self.scroll_clip()
+            .is_none_or(|(left, right)| cursor >= left && cursor < right)
+    }
+
+    /// Clip-aware icon hit-testing. Middle icons are hit-tested against their
+    /// visible (clipped) rectangle so a hidden sliver never answers for a
+    /// neighbouring area; fixed ends keep the normal gap tolerance.
+    fn hit_icon(&self, state: &Magnified, cursor: f32, gap: f32) -> Option<usize> {
+        let clip = self.scroll_clip();
+        let scrolling = self.scroll_max > 0.0 && self.scroll_first < self.scroll_last;
+        state
+            .rects
+            .iter()
+            .zip(&self.layout.slots)
+            .enumerate()
+            .find_map(|(index, (rect, slot))| {
+                if slot.kind != ItemKind::Icon {
+                    return None;
+                }
+                let in_scroll = scrolling && index >= self.scroll_first && index < self.scroll_last;
+                if in_scroll && let Some((left, right)) = clip {
+                    if cursor < left || cursor >= right {
+                        return None;
+                    }
+                    let visible_left = rect.x.max(left);
+                    let visible_right = (rect.x + rect.width).min(right);
+                    if visible_right <= visible_left {
+                        return None;
+                    }
+                    let hit_left = (visible_left - gap / 2.0).max(left);
+                    let hit_right = (visible_right + gap / 2.0).min(right);
+                    (cursor >= hit_left && cursor < hit_right).then_some(index)
+                } else {
+                    (cursor >= rect.x - gap / 2.0 && cursor < rect.x + rect.width + gap / 2.0)
+                        .then_some(index)
+                }
+            })
     }
 
     /// The screen box of a box in dock coordinates.

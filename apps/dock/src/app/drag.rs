@@ -204,8 +204,8 @@ impl App {
             return DropAction::Nothing;
         };
         let state = stage.magnified(self.cursor, self.amount.value);
-        let target = state
-            .icon_at(&stage.layout, self.cursor, stage.gap)
+        let target = stage
+            .hit_icon(&state, self.cursor, stage.gap)
             .and_then(|index| self.entries.get(index));
         let Some(entry) = target else {
             return self.pin_action(&state);

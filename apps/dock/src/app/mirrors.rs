@@ -189,7 +189,7 @@ impl DockMirror {
         let state = stage.magnified(self.cursor, self.amount.value);
         self.hovered = self
             .hovering
-            .then(|| state.icon_at(&stage.layout, self.cursor, stage.gap))
+            .then(|| stage.hit_icon(&state, self.cursor, stage.gap))
             .flatten()
             .filter(|&i| i < entries_len);
         let lifts = vec![0.0; entries_len];
@@ -690,7 +690,7 @@ impl App {
         unsafe { GetCursorPos(&mut point).ok()? };
         let (along, _) = stage.to_dock(point);
         let state = stage.magnified(along, mirror.amount.value);
-        let idx = state.icon_at(&stage.layout, along, stage.gap)?;
+        let idx = stage.hit_icon(&state, along, stage.gap)?;
         stage
             .key
             .entries
@@ -710,7 +710,7 @@ impl App {
         let state = stage.magnified(along, mirror.amount.value);
         let rect = state
             .rects
-            .get(state.icon_at(&stage.layout, along, stage.gap)?)?;
+            .get(stage.hit_icon(&state, along, stage.gap)?)?;
         Some(stage.start_anchor(*rect))
     }
 

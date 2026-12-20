@@ -28,7 +28,7 @@ use crate::scene::{Drag, Frame, Scene, SceneInput, SlotContent, Theme};
 use crate::thumbnails::Corners;
 
 use super::{
-    App, BADGE_CORNER, BOUNCE_HEIGHT, ENTER_HALO, Entry, FLOAT_MARGIN, LABEL_ROOM, LEAVE_HALO,
+    App, BADGE_CORNER, BOUNCE_HEIGHT, ENTER_HALO, Entry, FLOAT_MARGIN, HOVER_OMEGA, LABEL_ROOM, LEAVE_HALO,
     RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role, SHADOW_ROOM,
     SIDE_LABEL_MAX, START_ID, Stage, StageKey, TRAY_PANEL_ID, TRIM_DELAY_MS, TRIM_TIMER, place,
     window_id, window_of,
@@ -183,9 +183,12 @@ fn separator_at(entries: &[Entry], rects: &[Rect], cursor: f32, reach: f32) -> O
 
 /// What the pointer is on: an icon, or else one of the user's separators.
 fn pointed_at(entries: &[Entry], state: &Magnified, stage: &Stage, cursor: f32) -> Option<usize> {
-    state
-        .icon_at(&stage.layout, cursor, stage.gap)
-        .or_else(|| separator_at(entries, &state.rects, cursor, stage.gap))
+    stage
+        .hit_icon(state, cursor, stage.gap)
+        .or_else(|| {
+            separator_at(entries, &state.rects, cursor, stage.gap)
+                .filter(|&index| stage.scroll_hit_allowed(index, cursor))
+        })
 }
 
 impl App {
@@ -462,9 +465,11 @@ impl App {
         }
         dock.width = dock.width.round();
         dock.height = dock.height.round();
-        let arrow_w = px(24.0);
-        // Breathing gap between each dedicated arrow column and the icon slot.
-        let arrow_pad = px(6.0);
+        // Each arrow owns a dedicated block at its end of the scrolling middle
+        // region; the glyph is centered inside it and a clear gap separates the
+        // block from the icon viewport.
+        let arrow_w = px(32.0);
+        let arrow_pad = px(8.0);
         let available_width = available.round();
         // Keep the dock visually compact: a horizontal dock never stretches
         // wider than 84% of the screen; beyond that the middle strip scrolls.
@@ -563,11 +568,11 @@ impl App {
                 middle_origin = origin;
                 arrow_left_x = left_w;
                 arrow_right_x = right_x - arrow_w;
-                // Left and right arrow columns are exclusive: icons are clipped
-                // strictly between them, with `arrow_pad` separating the arrow
-                // button from the resting icon strip.
-                clip_x = left_w + arrow_w;
-                clip_w = middle_w - 2.0 * arrow_w;
+                // Left and right arrow blocks are exclusive regions: the icon
+                // viewport is clipped strictly between them, inset by
+                // `arrow_pad` on both sides so clipped icons never touch a block.
+                clip_x = origin;
+                clip_w = inner_w;
             }
         }
         if !scroll_overflow && key.widgets.is_empty() {
@@ -577,6 +582,7 @@ impl App {
             .stage
             .as_ref()
             .map_or(self.last_scroll, |stage| stage.scroll);
+        scroll.omega = HOVER_OMEGA;
         scroll.value = scroll.value.clamp(0.0, scroll_max);
         scroll.target = scroll.target.clamp(0.0, scroll_max);
         if scroll_max <= 0.0 {
