@@ -3,7 +3,7 @@
 #[cfg(test)]
 #[path = "tray/fixture.rs"]
 mod fixture;
-#[path = "tray/fallback.rs"]
+#[path = "fork/tray_fallback.rs"]
 mod fallback;
 #[path = "tray/native.rs"]
 mod native;

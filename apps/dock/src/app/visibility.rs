@@ -848,7 +848,7 @@ impl App {
         // reserved so maximized windows sit inside the rounded stage.
         match &mut self.stage_edges {
             Some(edges) => edges.ensure(monitor.screen, monitor.scale),
-            None => match crate::stage::StageEdges::create(monitor.screen, monitor.scale) {
+            None => match crate::fork::stage::StageEdges::create(monitor.screen, monitor.scale) {
                 Ok(edges) => self.stage_edges = Some(edges),
                 Err(error) => {
                     muelle_shell::log::line(&format!("stage edges: {error:#}"));
@@ -856,7 +856,7 @@ impl App {
             },
         }
         if self.screen_corners.is_none() {
-            match crate::screen_corners::ScreenCorners::create() {
+            match crate::fork::screen_corners::ScreenCorners::create() {
                 Ok(corners) => self.screen_corners = Some(corners),
                 Err(error) => {
                     muelle_shell::log::line(&format!("esquinas redondeadas: {error:#}"));

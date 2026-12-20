@@ -93,7 +93,7 @@ pub use status_menu::StatusMenu;
 
 // Logical pixels. Twice the shared panel radius so the bar ends are the
 // same quarter-circle as the dock and the stage.
-const HEIGHT: f32 = crate::stage::SHELL_RADIUS_LOGICAL * 2.0;
+const HEIGHT: f32 = crate::fork::stage::SHELL_RADIUS_LOGICAL * 2.0;
 const SIDE_MARGIN: f32 = 14.0;
 const ITEM_GAP: f32 = 16.0;
 /// Left margin and spacing for the system-menu icon before the app's name,
@@ -492,7 +492,7 @@ impl Look {
         if backdrop.is_empty() {
             return self.base_ink();
         }
-        let gap = (crate::stage::GAP_LOGICAL * self.scale).round();
+        let gap = (crate::fork::stage::GAP_LOGICAL * self.scale).round();
         let width = ((self.screen.right - self.screen.left) as f32 - 2.0 * gap).max(1.0);
         let bins = backdrop.len() as f32;
         let first = ((left.clamp(0.0, width) / width) * bins).floor() as usize;

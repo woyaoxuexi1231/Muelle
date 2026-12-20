@@ -158,7 +158,7 @@ impl MenuBar {
         let height = px(HEIGHT);
         // Float the bar: inset from the screen edges so the wallpaper shows
         // around the rounded capsule, like a dock at the top.
-        let gap = px(crate::stage::GAP_LOGICAL) as i32;
+        let gap = px(crate::fork::stage::GAP_LOGICAL) as i32;
         let full = look.screen;
         let screen = RECT {
             left: full.left + gap,
@@ -1060,7 +1060,7 @@ impl MenuBar {
                             (
                                 provider,
                                 look.screen.left
-                                    + px(crate::stage::GAP_LOGICAL) as i32
+                                    + px(crate::fork::stage::GAP_LOGICAL) as i32
                                     + (span.left + x) as i32,
                             )
                         })

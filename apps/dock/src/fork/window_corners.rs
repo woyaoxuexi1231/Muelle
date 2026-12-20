@@ -187,7 +187,7 @@ impl WindowCorners {
             self.hide();
             return;
         }
-        let radius = (crate::stage::STAGE_RADIUS_LOGICAL * monitor.scale)
+        let radius = (crate::fork::stage::STAGE_RADIUS_LOGICAL * monitor.scale)
             .round()
             .max(1.0) as i32;
         if self.frame.is_none() {
@@ -389,7 +389,7 @@ impl WindowCorners {
 /// menu bar are never covered; falls back to plain topmost when the dock
 /// window is not known.
 fn show_below_dock(hwnd: HWND, show: bool) {
-    let dock_visual = crate::stage::dock_visual();
+    let dock_visual = crate::fork::stage::dock_visual();
     let after = if dock_visual != 0 {
         HWND(dock_visual as *mut c_void)
     } else {

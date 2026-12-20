@@ -748,7 +748,7 @@ impl MenuBar {
         // windows. The reserved top strip spans the full monitor width and
         // includes the gaps above and below the floating bar, so the middle
         // stage starts below the rounded bar with a visible gap.
-        let gap = (crate::stage::GAP_LOGICAL * self.scale).round() as i32;
+        let gap = (crate::fork::stage::GAP_LOGICAL * self.scale).round() as i32;
         let strip = if self.reserves() {
             bar_height + gap * 2
         } else {
@@ -871,7 +871,7 @@ impl MenuBar {
         edge_watch::set_menu_bar(self.hwnd, (self.visible && hidden).then_some(bounds));
         // The bar just re-asserted itself topmost; keep the rounded screen
         // corners above it.
-        crate::screen_corners::raise_above();
+        crate::fork::screen_corners::raise_above();
         self.release_music_if_hidden();
         self.sync_outside_click_hook()
     }
@@ -915,7 +915,7 @@ impl MenuBar {
             )?;
         }
         self.placed_window = Some((target_rect, true));
-        crate::screen_corners::raise_above();
+        crate::fork::screen_corners::raise_above();
         Ok(())
     }
 

@@ -39,5 +39,4 @@ pub mod tiles;
 pub mod tracker;
 pub mod updates;
 pub mod watch;
-pub mod wifi;
 pub mod winkey;
