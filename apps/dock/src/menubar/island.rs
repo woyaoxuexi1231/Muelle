@@ -337,14 +337,12 @@ pub(super) fn popup_surface(
     let panel = theme.panel(gfx, size, radius, geometry.scale)?;
     let popup = c.CreateContainerVisual()?;
     popup.SetSize(size)?;
-    let top = if crate::fork::stage::MENUBAR_AT_BOTTOM {
+    let top = {
         record_bottom_popup(geometry.top, height);
         // Mirror the popup above the bar: the root itself is shifted down by
         // (visual_height - bar_height) in render::build.
         let bar_height = (super::HEIGHT * geometry.scale).round();
         -(geometry.top - bar_height + height)
-    } else {
-        geometry.top
     };
     popup.SetOffset(Vector3::new(geometry.left.round(), top, 0.0))?;
     let children = popup.Children()?;

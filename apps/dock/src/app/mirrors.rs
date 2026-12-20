@@ -362,7 +362,7 @@ impl App {
         };
         let side_growth = (magnifier.max_growth() / 2.0).ceil();
         let rise = (metrics.icon * (max_scale - 1.0)).ceil();
-        let margin = if edge == DockEdge::Bottom && crate::fork::stage::MENUBAR_AT_BOTTOM {
+        let margin = if edge == DockEdge::Bottom {
     crate::fork::stage::bottom_stack_margin(scale)
 } else {
     px(key.edge_gap as f32)

@@ -379,22 +379,16 @@ impl App {
         let front = tracker::foreground_window();
         // Other desktops too: an app is ended with all of its windows.
         let windows = self.tracker.list_with_workspaces(true);
-        let spring = self
-            .menubar
-            .as_mut()
-            .and_then(|bar| bar.bar_at(button).system_menu_origin())
-            .filter(|_| system::animations_enabled() && !crate::fork::stage::MENUBAR_AT_BOTTOM);
+        // The bottom status bar opens this menu upward; the spring animation
+        // is only implemented for a downward-opening top bar.
+        let spring = None;
         self.menu_open = true;
         self.render()?;
         Ok(Some(Outside::SystemMenu(Request {
             gfx: self.gfx.clone(),
             anchor: POINT {
                 x: button.left,
-                y: if crate::fork::stage::MENUBAR_AT_BOTTOM {
-                    button.top - GAP
-                } else {
-                    button.bottom + GAP
-                },
+                y: button.top - GAP,
             },
             look: appearance::menu_bar(),
             spring,

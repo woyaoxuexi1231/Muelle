@@ -39,8 +39,6 @@ pub const STAGE_RADIUS_LOGICAL: f32 = SHELL_RADIUS_LOGICAL;
 
 /// Fork layout: the status bar sits at the bottom of the screen, the dock
 /// floats directly above it and the window stage takes the space above both.
-pub const MENUBAR_AT_BOTTOM: bool = true;
-
 /// Distance from the bottom screen edge to the dock's bottom edge when the
 /// status bar is below it: bottom gap + status-bar height + gap.
 pub fn bottom_stack_margin(scale: f32) -> f32 {

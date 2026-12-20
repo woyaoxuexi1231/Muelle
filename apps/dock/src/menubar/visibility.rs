@@ -761,40 +761,22 @@ impl MenuBar {
         } else if !self.auto_hide {
             self.reset_surface()?;
         }
-        // An auto-hiding or intelligent bar leaves the whole screen to the
-        // windows. The reserved top strip spans the full monitor width and
-        // includes the gaps above and below the floating bar, so the middle
-        // stage starts below the rounded bar with a visible gap.
-        let gap = (crate::fork::stage::GAP_LOGICAL * self.scale).round() as i32;
-        let bottom_bar = crate::fork::stage::MENUBAR_AT_BOTTOM;
-        let top_anchor = crate::fork::menu_guard::top_anchor().unwrap_or(HWND_TOPMOST);
         // Bottom-docked status bar: the dock reserves the whole bottom stack;
-        // the bar only keeps the narrow top stage margin.
-        let strip = if self.reserves() {
-            if bottom_bar { gap } else { bar_height + gap * 2 }
-        } else {
-            0
-        };
+        // the bar only reserves the narrow top stage margin so the stage does
+        // not touch the screen edge.
+        let gap = (crate::fork::stage::GAP_LOGICAL * self.scale).round() as i32;
+        let top_anchor = crate::fork::menu_guard::top_anchor().unwrap_or(HWND_TOPMOST);
+        let strip = if self.reserves() { gap } else { 0 };
         if let Some(appbar) = &mut self.appbar {
-            if bottom_bar {
-                let centre = POINT {
-                    x: (bounds.left + bounds.right) / 2,
-                    y: (bounds.top + bounds.bottom) / 2,
-                };
-                let screen = muelle_shell::system::monitor_at(centre).map_or(
-                    RECT { left: 0, top: 0, right: 0, bottom: 0 },
-                    |m| m.screen,
-                );
-                appbar.reserve(Edge::Top, screen, strip);
-            } else {
-                let monitor = RECT {
-                    left: bounds.left - gap,
-                    top: bounds.top - gap,
-                    right: bounds.right + gap,
-                    bottom: bounds.bottom + gap,
-                };
-                appbar.reserve(Edge::Top, monitor, strip);
-            }
+            let centre = POINT {
+                x: (bounds.left + bounds.right) / 2,
+                y: (bounds.top + bounds.bottom) / 2,
+            };
+            let screen = muelle_shell::system::monitor_at(centre).map_or(
+                RECT { left: 0, top: 0, right: 0, bottom: 0 },
+                |m| m.screen,
+            );
+            appbar.reserve(Edge::Top, screen, strip);
         }
         // Hidden, the bar keeps no window on screen, not even a thin strip:
         // a strip along the top edge took the clicks meant for the close
@@ -805,20 +787,11 @@ impl MenuBar {
         // window-capture tools never snap to an invisible 620 px topmost box
         // covering the top half of the screen (issue #250).
         let visual_h = self.visual_height.max(bar_height);
-        let target_rect = if bottom_bar {
-            RECT {
-                left: bounds.left,
-                top: bounds.bottom - visual_h,
-                right: bounds.right,
-                bottom: bounds.bottom,
-            }
-        } else {
-            RECT {
-                left: bounds.left,
-                top: bounds.top,
-                right: bounds.right,
-                bottom: bounds.top + visual_h,
-            }
+        let target_rect = RECT {
+            left: bounds.left,
+            top: bounds.bottom - visual_h,
+            right: bounds.right,
+            bottom: bounds.bottom,
         };
         // SAFETY: Our own live window.
         unsafe {
@@ -937,20 +910,11 @@ impl MenuBar {
             return Ok(());
         }
         let visual_h = self.visual_height.max(bar_height);
-        let target_rect = if crate::fork::stage::MENUBAR_AT_BOTTOM {
-            RECT {
-                left: bounds.left,
-                top: bounds.bottom - visual_h,
-                right: bounds.right,
-                bottom: bounds.bottom,
-            }
-        } else {
-            RECT {
-                left: bounds.left,
-                top: bounds.top,
-                right: bounds.right,
-                bottom: bounds.top + visual_h,
-            }
+        let target_rect = RECT {
+            left: bounds.left,
+            top: bounds.bottom - visual_h,
+            right: bounds.right,
+            bottom: bounds.bottom,
         };
         let top_anchor = crate::fork::menu_guard::top_anchor().unwrap_or(HWND_TOPMOST);
         if self.placed_window == Some((target_rect, true)) {

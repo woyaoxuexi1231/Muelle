@@ -41,18 +41,9 @@ pub(crate) fn set(window: HWND, transform: Option<Transform>) {
     }
 }
 
-pub(crate) fn clear(window: HWND) {
-    set(window, None);
-}
-
-/// Placement for menus hanging from the status bar: below a top bar, above a
-/// bottom bar.
+/// Placement for menus hanging from the bottom status bar: always above it.
 pub(crate) fn menu_placement() -> crate::menu::Placement {
-    if crate::fork::stage::MENUBAR_AT_BOTTOM {
-        crate::menu::Placement::Above
-    } else {
-        crate::menu::Placement::Below
-    }
+    crate::menu::Placement::Above
 }
 
 pub(crate) fn to_logical_y(window: HWND, client_y: i32) -> i32 {

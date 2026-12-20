@@ -480,7 +480,7 @@ impl App {
 
         // Position relative to the screen, not the work area; the work area
         // already excludes the strip reserved by the dock.
-        let margin = if edge == DockEdge::Bottom && crate::fork::stage::MENUBAR_AT_BOTTOM {
+        let margin = if edge == DockEdge::Bottom {
     crate::fork::stage::bottom_stack_margin(scale)
 } else {
     px(key.edge_gap as f32)
