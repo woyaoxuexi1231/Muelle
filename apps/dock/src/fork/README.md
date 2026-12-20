@@ -8,6 +8,7 @@ without digging through large patches.
 | `window_corners.rs` | Full-screen stage frame, wallpaper sampling and rounded stage clipping |
 | `stage.rs` | Three-zone layout constants and reserved edge AppBars |
 | `screen_corners.rs` | Rounded physical screen-corner overlays |
+| `menu_guard.rs` | One-shot tray context-menu z-order guard (runs only after right-click) |
 | `calendar.rs` | Self-drawn glass calendar flyout |
 | `status_menus.rs` | Custom Wi-Fi list, control center and calendar panels |
 | `menus_extra.rs` | Custom tray overflow popup |

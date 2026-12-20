@@ -80,7 +80,7 @@ fn place_dock_stack_atomically(
     // SAFETY: Every HWND in the batch is owned by this UI thread.
     unsafe {
         let mut hdwp = BeginDeferWindowPos(count)?;
-        let mut after = HWND_TOPMOST;
+        let mut after = crate::fork::menu_guard::top_anchor().unwrap_or(HWND_TOPMOST);
         if let Some((corner_hwnd, rect)) = corner {
             hdwp = DeferWindowPos(
                 hdwp,
