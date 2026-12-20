@@ -8,7 +8,7 @@ use muelle_shell::{icons::IconImage, recycle_bin, tracker};
 use crate::{assets::fallback_name, strings::text};
 
 use super::{
-    App, Asset, GROUP_LABEL_CHARS, Role, START_ID, WINDOW_TITLE_CHARS, preferences::explorer_id,
+    App, Asset, GROUP_LABEL_CHARS, Role, START_ID, TRAY_PANEL_ID, WINDOW_TITLE_CHARS, preferences::explorer_id,
     shorten, window_of,
 };
 
@@ -156,7 +156,7 @@ impl App {
             } else {
                 ""
             };
-            let visual = if id == START_ID || window_of(id).is_some() {
+            let visual = if id == START_ID || id == TRAY_PANEL_ID || window_of(id).is_some() {
                 None
             } else {
                 self.icons.get(id, variant)
@@ -173,6 +173,26 @@ impl App {
                         icon: None,
                         label,
                         label_text: title,
+                        drawn_for: Vec::new(),
+                    },
+                );
+                continue;
+            }
+            if id == TRAY_PANEL_ID {
+                let icon = self.gfx.tray_button_brush(wanted as f32, light).ok();
+                let (label, label_text) = kept.remove(id).unwrap_or_else(|| {
+                    let label_text = "托盘应用".to_owned();
+                    (
+                        self.gfx.label_brush(&label_text, scale, light, edge).ok(),
+                        label_text,
+                    )
+                });
+                self.assets.insert(
+                    id.clone(),
+                    Asset {
+                        icon: icon.map(|drawn| drawn.brush),
+                        label,
+                        label_text,
                         drawn_for: Vec::new(),
                     },
                 );

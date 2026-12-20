@@ -238,14 +238,10 @@ impl MenuBar {
             }
             return Ok(());
         }
-        if let Some(mut look) = self.look.clone() {
-            look.tray = self
-                .tray
-                .as_ref()
-                .map_or_else(tray::Snapshot::default, tray::Watch::snapshot);
-            self.apply_look(gfx, look)?;
-            self.refresh_pointer_tooltip();
-        }
+        // Tray icons live in the Dock panel now: they are read straight from
+        // the watch snapshot when the panel opens, so a tray change no longer
+        // rebuilds the top bar's DirectComposition tree.
+        let _ = gfx;
         Ok(())
     }
 
@@ -437,7 +433,7 @@ impl MenuBar {
         let anchor = hit.map_or((0, 0), |(left, right, _)| {
             (
                 self.bounds.left + ((left + right) / 2.0) as i32,
-                self.bounds.top,
+                self.bounds.bottom,
             )
         });
         let origin = launcher::Origin {
@@ -623,7 +619,7 @@ impl MenuBar {
             })
             .map(|(left, right, _)| POINT {
                 x: self.bounds.left + ((left + right) * 0.5) as i32,
-                y: self.bounds.top - (6.0 * self.scale).round() as i32,
+                y: self.bounds.bottom + (6.0 * self.scale).round() as i32,
             })
     }
 
@@ -645,7 +641,7 @@ impl MenuBar {
                     section,
                     POINT {
                         x: self.bounds.left + ((left + right) * 0.5) as i32,
-                        y: self.bounds.top - (6.0 * self.scale).round() as i32,
+                        y: self.bounds.bottom + (6.0 * self.scale).round() as i32,
                     },
                 )
             })
@@ -1092,7 +1088,7 @@ impl MenuBar {
         let (left, right, _) = self.zones.iter().find(|(_, _, action)| *action == item)?;
         Some(POINT {
             x: self.bounds.left + ((left + right) / 2.0) as i32,
-            y: self.bounds.top,
+            y: self.bounds.bottom,
         })
     }
 

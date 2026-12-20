@@ -49,6 +49,7 @@ mod strings;
 mod thumbnails;
 use muelle_shell::tiles;
 mod tray;
+mod tray_panel;
 mod usage;
 mod wifi;
 mod weather;

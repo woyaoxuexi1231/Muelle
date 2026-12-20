@@ -359,11 +359,7 @@ impl App {
         };
         let side_growth = (magnifier.max_growth() / 2.0).ceil();
         let rise = (metrics.icon * (max_scale - 1.0)).ceil();
-        let margin = if edge == DockEdge::Bottom {
-    crate::stage::bottom_stack_margin(scale)
-} else {
-    px(key.edge_gap as f32)
-};
+        let margin = px(key.edge_gap as f32);
         let (dock_x, dock_y) = dock_origin(
             screen,
             edge,
@@ -732,7 +728,7 @@ impl App {
             Role::Folder | Role::PinnedFolder | Role::Trash | Role::Shortcuts => {
                 Some(Outside::Open(id))
             }
-            Role::Separator => None,
+            Role::Separator | Role::Tray => None,
             Role::Group => {
                 let member = entry
                     .members

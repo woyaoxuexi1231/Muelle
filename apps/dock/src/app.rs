@@ -331,6 +331,7 @@ const MERGE_SIDE: f32 = 0.25;
 const GROUP_LABEL_CHARS: usize = 48;
 
 const START_ID: &str = "muelle:start";
+const TRAY_PANEL_ID: &str = "muelle:tray";
 const WINDOW_ID_PREFIX: &str = "muelle:window:";
 const WINDOW_TITLE_CHARS: usize = 40;
 /// Fraction of a thumbnail slot covered by the app badge (see `scene`).
@@ -461,6 +462,8 @@ enum Role {
     Group,
     /// Opens Start, or Launchpad while it takes Start's place.
     Start,
+    /// Fixed button beside Start that opens the tray-app panel.
+    Tray,
     /// A minimized window, shown as a live thumbnail.
     Window,
     Folder,
@@ -543,6 +546,13 @@ pub(crate) enum Outside {
     },
     /// Tray icons that did not fit on the bar: Muelle's own icon list.
     TrayOverflow {
+        gfx: Gfx,
+        anchor: POINT,
+        look: crate::appearance::Look,
+        icons: Vec<crate::tray::Icon>,
+    },
+    /// Tray apps panel opened from the Dock button (bottom-anchored).
+    TrayPanel {
         gfx: Gfx,
         anchor: POINT,
         look: crate::appearance::Look,

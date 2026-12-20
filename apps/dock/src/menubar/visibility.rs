@@ -181,7 +181,7 @@ impl MenuBar {
     }
 
     pub(super) fn fullscreen_lift(&self) -> f32 {
-        (self.bounds.bottom - self.bounds.top).max(1) as f32
+        -((self.bounds.bottom - self.bounds.top).max(1) as f32)
     }
 
     fn animate_fullscreen_visibility(&mut self, gfx: &Gfx, shown: bool) -> Result<()> {
@@ -898,24 +898,25 @@ impl MenuBar {
         } else if !self.auto_hide && self.visible && !self.fullscreen_enter_anim {
             self.reset_surface()?;
         }
-        // Bottom-docked status bar: the dock reserves the whole bottom stack;
-        // the bar only reserves the narrow top stage margin so the stage does
-        // not touch the screen edge.
+        // Top menu bar: reserve the bar plus the gaps around it so the stage
+        // starts below the floating capsule with a visible gap.
         let gap = (crate::stage::GAP_LOGICAL * self.scale).round() as i32;
         let top_anchor = crate::stage::preview_hwnd()
             .or_else(crate::menu_guard::top_anchor)
             .unwrap_or(HWND_TOPMOST);
-        let strip = if self.reserves() { gap } else { 0 };
+        let strip = if self.reserves() {
+            bar_height + gap * 2
+        } else {
+            0
+        };
         if let Some(appbar) = &mut self.appbar {
-            let centre = POINT {
-                x: (bounds.left + bounds.right) / 2,
-                y: (bounds.top + bounds.bottom) / 2,
+            let monitor = RECT {
+                left: bounds.left - gap,
+                top: bounds.top - gap,
+                right: bounds.right + gap,
+                bottom: bounds.bottom + gap,
             };
-            let screen = muelle_shell::system::monitor_at(centre).map_or(
-                RECT { left: 0, top: 0, right: 0, bottom: 0 },
-                |m| m.screen,
-            );
-            appbar.reserve(Edge::Top, screen, strip);
+            appbar.reserve(Edge::Top, monitor, strip);
         }
         // Hidden, the bar keeps no window on screen, not even a thin strip:
         // a strip along the top edge took the clicks meant for the close
@@ -928,9 +929,9 @@ impl MenuBar {
         let visual_h = self.visual_height.max(bar_height);
         let target_rect = RECT {
             left: bounds.left,
-            top: bounds.bottom - visual_h,
+            top: bounds.top,
             right: bounds.right,
-            bottom: bounds.bottom,
+            bottom: bounds.top + visual_h,
         };
         // SAFETY: Our own live window.
         unsafe {
@@ -1052,9 +1053,9 @@ impl MenuBar {
         let visual_h = self.visual_height.max(bar_height);
         let target_rect = RECT {
             left: bounds.left,
-            top: bounds.bottom - visual_h,
+            top: bounds.top,
             right: bounds.right,
-            bottom: bounds.bottom,
+            bottom: bounds.top + visual_h,
         };
         let top_anchor = crate::stage::preview_hwnd()
             .or_else(crate::menu_guard::top_anchor)

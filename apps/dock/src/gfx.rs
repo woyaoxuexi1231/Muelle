@@ -1711,6 +1711,71 @@ impl Gfx {
         })
     }
 
+    /// The Dock's tray-panel button: a rounded glass tile with three dots.
+    pub fn tray_button_brush(&self, side: f32, light: bool) -> Result<LabelBrush> {
+        let side = side.max(8.0);
+        let brush = self.draw(side as u32, side as u32, |dc| {
+            let plate = D2D_RECT_F {
+                left: side * 0.10,
+                top: side * 0.10,
+                right: side * 0.90,
+                bottom: side * 0.90,
+            };
+            let radius = side * 0.22;
+            let (plate_color, stroke_color, dot_color) = if light {
+                (
+                    rgb(0.0, 0.0, 0.0, 0.07),
+                    rgb(0.0, 0.0, 0.0, 0.18),
+                    rgb(0.0, 0.0, 0.0, 0.82),
+                )
+            } else {
+                (
+                    rgb(1.0, 1.0, 1.0, 0.11),
+                    rgb(1.0, 1.0, 1.0, 0.24),
+                    rgb(1.0, 1.0, 1.0, 0.94),
+                )
+            };
+            // SAFETY: The brushes live for the drawing calls below.
+            unsafe {
+                let plate_brush = dc.CreateSolidColorBrush(&plate_color, None)?;
+                let stroke_brush = dc.CreateSolidColorBrush(&stroke_color, None)?;
+                let dot_brush = dc.CreateSolidColorBrush(&dot_color, None)?;
+                let rounded = D2D1_ROUNDED_RECT {
+                    rect: plate,
+                    radiusX: radius,
+                    radiusY: radius,
+                };
+                dc.FillRoundedRectangle(&rounded, &plate_brush);
+                dc.DrawRoundedRectangle(
+                    &rounded,
+                    &stroke_brush,
+                    (side * 0.025).max(1.0),
+                    None,
+                );
+                let dot = (side * 0.055).max(1.2);
+                for cx in [0.33, 0.50, 0.67] {
+                    dc.FillEllipse(
+                        &D2D1_ELLIPSE {
+                            point: Vector2 {
+                                X: side * cx,
+                                Y: side * 0.50,
+                            },
+                            radiusX: dot,
+                            radiusY: dot,
+                        },
+                        &dot_brush,
+                    );
+                }
+            }
+            Ok(())
+        })?;
+        Ok(LabelBrush {
+            brush,
+            width: side,
+            height: side,
+        })
+    }
+
     /// Battery outline filled to `percent`, matching Windows 11 status colors:
     /// green while charging, red when critically low (<= 6%), orange on energy
     /// saver, and the bar ink otherwise.
@@ -1866,10 +1931,23 @@ fn draw_image_in(
     Ok(())
 }
 
-/// The interface font: Segoe UI Variable on Windows 11, Segoe UI on
-/// Windows 10, which does not have it.
+/// The interface font: HarmonyOS Sans SC when installed (the fork's UI font),
+/// falling back to Segoe UI Variable Text / Segoe UI on machines without it.
 fn text_font() -> windows::core::PCWSTR {
-    if muelle_shell::system::is_windows_11() {
+    use std::sync::OnceLock;
+    static HARMONY: OnceLock<bool> = OnceLock::new();
+    let harmony = *HARMONY.get_or_init(|| {
+        let local = std::env::var_os("LOCALAPPDATA")
+            .map(std::path::PathBuf::from)
+            .map(|dir| dir.join(r"Microsoft\Windows\Fonts\HarmonyOS_SansSC_Regular.ttf"));
+        let windir = std::env::var_os("WINDIR")
+            .map(std::path::PathBuf::from)
+            .map(|dir| dir.join(r"Fonts\HarmonyOS_SansSC_Regular.ttf"));
+        local.is_some_and(|path| path.is_file()) || windir.is_some_and(|path| path.is_file())
+    });
+    if harmony {
+        w!("HarmonyOS Sans SC")
+    } else if muelle_shell::system::is_windows_11() {
         w!("Segoe UI Variable Text")
     } else {
         w!("Segoe UI")

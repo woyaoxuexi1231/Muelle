@@ -44,7 +44,7 @@ impl MenuBar {
                     menu,
                     POINT {
                         x: self.bounds.left + ((left + right) * 0.5) as i32,
-                        y: self.bounds.top - (6.0 * self.scale).round() as i32,
+                        y: self.bounds.bottom + (6.0 * self.scale).round() as i32,
                     },
                 ))
             })
@@ -65,14 +65,22 @@ impl MenuBar {
                 (
                     POINT {
                         x: self.bounds.left + ((left + right) * 0.5) as i32,
-                        y: self.bounds.top - (6.0 * self.scale).round() as i32,
+                        y: self.bounds.bottom + (6.0 * self.scale).round() as i32,
                     },
                     self.tray_overflow.clone(),
                 )
             })
     }
 
-    /// Runs a tray icon from Muelle's own overflow list.
+    /// Snapshot of the notification-area icons (shown in the Dock tray panel).
+    pub fn tray_icons(&self) -> Vec<crate::tray::Icon> {
+        self.tray
+            .as_ref()
+            .map(|watch| watch.snapshot().icons().to_vec())
+            .unwrap_or_default()
+    }
+
+    /// Runs a tray icon from the Dock's tray panel.
     pub fn invoke_tray(&self, id: u64, context: bool) {
         if let Some(tray) = &self.tray {
             tray.invoke(id, context);

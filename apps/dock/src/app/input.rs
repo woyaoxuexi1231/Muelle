@@ -404,7 +404,10 @@ impl App {
         if self.pointer_at_click()?.is_none() {
             return Ok(None);
         }
-        let Some(entry) = self.hovered.and_then(|index| self.entries.get(index)) else {
+        let Some(index) = self.hovered else {
+            return Ok(None);
+        };
+        let Some(entry) = self.entries.get(index) else {
             return Ok(None);
         };
         let (Some(id), role) = (entry.id.clone(), entry.role) else {
@@ -416,6 +419,22 @@ impl App {
 
         Ok(match role {
             Role::App => self.click_app(id),
+            Role::Tray => {
+                let icons = self
+                    .menubar
+                    .as_ref()
+                    .map(crate::menubar::MenuBar::tray_icons)
+                    .unwrap_or_default();
+                let Some(anchor) = self.anchor_beside(index) else {
+                    return Ok(None);
+                };
+                Some(Outside::TrayPanel {
+                    gfx: self.gfx.clone(),
+                    anchor,
+                    look: crate::appearance::current(),
+                    icons,
+                })
+            }
             // A click unfolds the group; another click on it folds it back.
             Role::Group => {
                 if group_was_open.as_deref() != Some(id.as_str()) {

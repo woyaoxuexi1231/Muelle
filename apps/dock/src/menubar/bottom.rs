@@ -41,9 +41,14 @@ pub(crate) fn set(window: HWND, transform: Option<Transform>) {
     }
 }
 
-/// Placement for menus hanging from the bottom status bar: always above it.
+/// Placement for menus hanging from the menu bar: below the top bar.
 pub(crate) fn menu_placement() -> crate::menu::Placement {
-    crate::menu::Placement::Above
+    crate::menu::Placement::Below
+}
+
+/// Clears the bottom-bar coordinate adapter (bar is at the top again).
+pub(crate) fn clear(window: HWND) {
+    set(window, None);
 }
 
 pub(crate) fn to_logical_y(window: HWND, client_y: i32) -> i32 {

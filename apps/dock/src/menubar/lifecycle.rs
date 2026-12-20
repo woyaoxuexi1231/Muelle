@@ -344,7 +344,7 @@ impl MenuBar {
         let height = Self::strip_height(scale);
         self.panel
             .is_none()
-            .then(|| screen.bottom - gap - height - gap - 2)
+            .then(|| screen.top + gap + height + gap + 2)
     }
 
     /// Takes `color`, read from the window `source`; `None` returns the bar
@@ -375,7 +375,7 @@ impl MenuBar {
         }
         let inset = (6.0 * scale).round().max(2.0) as i32;
         let x = screen.left + gap;
-        let bar_top = screen.bottom - gap - height;
+        let bar_top = screen.top + gap;
         let top_row = bar_top + inset;
         let bottom_row = bar_top + height - inset;
         let top = crate::menubar::sample::row_luma(x, top_row, width)?;

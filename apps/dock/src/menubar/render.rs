@@ -163,13 +163,11 @@ impl MenuBar {
         // around the rounded capsule, like a dock at the top.
         let gap = px(crate::stage::GAP_LOGICAL) as i32;
         let full = look.screen;
-        // Bottom-docked status bar: same inset from the screen edges, riding
-        // on the bottom edge with popups opening upward.
         let screen = RECT {
             left: full.left + gap,
-            top: full.bottom - gap - height as i32,
+            top: full.top + gap,
             right: full.right - gap,
-            bottom: full.bottom - gap,
+            bottom: full.top + gap + height as i32,
         };
         let width = (screen.right - screen.left) as f32;
         let panel_bottom = height + px(PANEL_GAP) + px(look.panel_height());
@@ -186,10 +184,6 @@ impl MenuBar {
             X: width,
             Y: visual_height,
         })?;
-        super::island::reset_bottom_popup();
-        // Draw the bar at the bottom of the bottom-anchored window; popup
-        // surfaces are mirrored above it by popup_surface.
-        root.SetOffset(Vector3::new(0.0, (visual_height - height).max(0.0), 0.0))?;
         let layers = root.Children()?;
         // Same material, glass mode and host-backdrop blur as the dock: when the
 // dock asks for Glass::Blurred the bar uses the very same DWM backdrop brush,
@@ -480,13 +474,7 @@ impl MenuBar {
         if let Some(language) = &look.input {
             items.push((gfx.input_brush(language, size, ink)?, Action::InputLanguage));
         }
-        // Tray icons: show them all when they fit. If there are more than the
-        // bar can hold, keep as many as fit and put the rest behind Muelle's
-        // own overflow chevron, which opens a drawn icon list (never Windows'
-        // native overflow flyout). The app name and left side are never covered.
         self.tray_overflow.clear();
-        let side = (15.0 * size).round();
-        let tray_step = side + gap;
         let mut tail_items: Vec<(LabelBrush, Action)> = Vec::new();
         if status.buttons.task_view {
             tail_items.push((symbol(&[(glyph::TASK_VIEW, 1.0)])?, Action::TaskView));
@@ -494,54 +482,8 @@ impl MenuBar {
         if status.buttons.widgets {
             tail_items.push((symbol(&[(glyph::WIDGETS, 1.0)])?, Action::Widgets));
         }
-        let right_start = width - px(SIDE_MARGIN);
-        let left_limit = left_end + px(ITEM_GAP);
-        let label_extra = |item_index: usize| -> f32 {
-            let mut extra = 0.0;
-            for (idx, label) in battery_label.iter().chain(accessory_labels.iter()) {
-                if *idx == item_index {
-                    extra += label.width + (6.0 * size).round();
-                }
-            }
-            extra
-        };
-        let mut fixed = 0.0;
-        for (index, (item, _)) in items.iter().enumerate() {
-            fixed += label_extra(index) + item.width + gap;
-        }
-        for (item, _) in &tail_items {
-            fixed += item.width + gap;
-        }
-        let available_tray = right_start - left_limit - fixed;
-        let tray_icons = look.tray.icons();
-        let all_fit = (tray_icons.len() as f32) * tray_step <= available_tray + gap;
-        let visible_count = if all_fit {
-            tray_icons.len()
-        } else {
-            let slots = ((available_tray + gap) / tray_step).floor().max(0.0) as usize;
-            // One slot is the overflow chevron itself.
-            slots.saturating_sub(1).min(tray_icons.len().saturating_sub(1))
-        };
-        if !all_fit {
-            self.tray_overflow = tray_icons[visible_count..].to_vec();
-        }
-        for icon in tray_icons[..visible_count].iter().rev() {
-            items.push((
-                LabelBrush {
-                    brush: gfx.icon_brush(&icon.image, side as u32)?,
-                    width: side,
-                    height: side,
-                },
-                Action::TrayIcon(icon.id),
-            ));
-        }
-        if !all_fit {
-            items.push((
-                symbol(&[(glyph::HIDDEN_ICONS, 1.0)])?,
-                Action::TrayOverflow,
-            ));
-        }
-        items.extend(tail_items);        let mut speaker = None;
+        items.extend(tail_items);
+        let mut speaker = None;
         for (index, (item, action)) in items.iter().enumerate() {
             let zone_right = right;
             if let Some((_, label)) = battery_label
@@ -703,39 +645,19 @@ impl MenuBar {
             ..screen
         };
         self.scale = scale;
-        let bottom_popup = if self.panel_span.width() > 0.0 {
-            super::island::last_bottom_popup()
+        let clickable_height = if self.panel_span.width() > 0.0 {
+            panel_bottom
         } else {
-            None
+            height
         };
-        let bar_client_top = (visual_height - height).round() as i32;
-        let panel = bottom_popup.map(|(old_top, popup_h)| {
-            let client_top =
-                (bar_client_top as f32 - (old_top - height + popup_h)).round() as i32;
-            crate::menubar::bottom::PanelMap {
-                client_top,
-                client_bottom: client_top + popup_h.round() as i32,
-                logical_top: old_top.round() as i32,
-                bar_height: height.round() as i32,
-            }
-        });
-        crate::menubar::bottom::set(
-            self.hwnd,
-            Some(crate::menubar::bottom::Transform {
-                bar_client_top,
-                screen_top: screen.top - bar_client_top,
-                panel,
-            }),
-        );
-        let panel_top = bottom_popup.map_or(screen.top, |(old_top, popup_h)| {
-            (screen.top as f32 - (old_top - height + popup_h)).round() as i32
-        });
-        let panel_bottom_screen = screen.top;
+        crate::menubar::bottom::clear(self.hwnd);
+        let panel_top = screen.top + height as i32;
+        let panel_bottom_screen = screen.top + clickable_height as i32;
         let span = |left: f32, right: f32| (screen.left + left as i32, screen.left + right as i32);
         set_hit_zones(
             self.hwnd.0 as isize,
             Some(HitZones {
-                bottom: true,
+                bottom: false,
                 bar_top: screen.top,
                 bar_bottom: screen.top + height as i32,
                 panel_top,

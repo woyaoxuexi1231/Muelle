@@ -175,6 +175,31 @@ pub(super) fn run_outside(outside: Outside) {
             look,
             icons,
         } => extra::tray_overflow(&gfx, anchor, look, &icons),
+        Outside::TrayPanel {
+            gfx,
+            anchor,
+            look,
+            icons,
+        } => {
+            with_app("abrir panel de bandeja", |app| {
+                app.menu_open = true;
+                app.suspend_companion();
+                Ok(())
+            });
+            let picked = crate::tray_panel::show(&gfx, main_window(), anchor, look, &icons);
+            with_app("cerrar panel de bandeja", App::after_menu);
+            if let Some((id, context)) = picked {
+                if context {
+                    crate::menu_guard::begin();
+                }
+                with_app("icono de bandeja", |app| {
+                    if let Some(bar) = &app.menubar {
+                        bar.invoke_tray(id, context);
+                    }
+                    Ok(())
+                });
+            }
+        }
         Outside::IslandMenu {
             gfx,
             anchor,
@@ -676,6 +701,9 @@ impl App {
             Role::Separator => {
                 items.push(MenuItem::action(CMD_REMOVE_SEPARATOR, t.remove_from_dock));
             }
+            Role::Tray => {
+                items.push(MenuItem::action(CMD_OPEN, t.open));
+            }
             Role::Start => {
                 items.push(MenuItem::action(CMD_OPEN, t.open));
                 start_menu_items(
@@ -824,6 +852,19 @@ impl App {
                 None
             }
             CMD_OPEN if role == Role::Start => Some(self.open_start(self.start_anchor())),
+            CMD_OPEN if role == Role::Tray => {
+                let icons = self
+                    .menubar
+                    .as_ref()
+                    .map(crate::menubar::MenuBar::tray_icons)
+                    .unwrap_or_default();
+                Some(Outside::TrayPanel {
+                    gfx: self.gfx.clone(),
+                    anchor: point,
+                    look: crate::appearance::current(),
+                    icons,
+                })
+            }
             CMD_OPEN if role == Role::Window => {
                 window_of(&id).and_then(|hwnd| self.activating(vec![hwnd]))
             }

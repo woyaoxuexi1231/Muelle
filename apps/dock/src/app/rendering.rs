@@ -30,8 +30,8 @@ use crate::thumbnails::Corners;
 use super::{
     App, BADGE_CORNER, BOUNCE_HEIGHT, ENTER_HALO, Entry, FLOAT_MARGIN, LABEL_ROOM, LEAVE_HALO,
     RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role, SHADOW_ROOM,
-    SIDE_LABEL_MAX, START_ID, Stage, StageKey, TRIM_DELAY_MS, TRIM_TIMER, place, window_id,
-    window_of,
+    SIDE_LABEL_MAX, START_ID, Stage, StageKey, TRAY_PANEL_ID, TRIM_DELAY_MS, TRIM_TIMER, place,
+    window_id, window_of,
 };
 
 /// Places the Dock's own windows in one atomic `DeferWindowPos` commit, ordered
@@ -246,9 +246,13 @@ impl App {
         ) {
             entries.insert(at, separator());
         }
-        if self.config.show_start {
+        let tray_at = if self.config.show_start {
             entries.insert(0, icon(START_ID, Role::Start, false));
-        }
+            1
+        } else {
+            0
+        };
+        entries.insert(tray_at, icon(TRAY_PANEL_ID, Role::Tray, false));
         if self.config.show_recents && !self.roster.recent().is_empty() {
             entries.push(separator());
             entries.extend(
@@ -472,7 +476,7 @@ impl App {
         // middle strip of running/unpinned apps scrolls when needed.
         let mut first_mid = 0;
         while first_mid < key.entries.len()
-            && matches!(key.entries[first_mid].role, Role::Start)
+            && matches!(key.entries[first_mid].role, Role::Start | Role::Tray)
         {
             first_mid += 1;
         }
@@ -602,11 +606,7 @@ impl App {
 
         // Position relative to the screen, not the work area; the work area
         // already excludes the strip reserved by the dock.
-        let margin = if edge == DockEdge::Bottom {
-    crate::stage::bottom_stack_margin(scale)
-} else {
-    px(key.edge_gap as f32)
-};
+        let margin = px(key.edge_gap as f32);
         let (dock_x, dock_y) = dock_origin(
             screen,
             edge,

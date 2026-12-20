@@ -36,7 +36,11 @@ pub(super) fn group_drop_contains(rect: &Rect, x: f32, y: f32) -> bool {
 /// rather than passing the executable as a document to another app, while
 /// keeping Trash and folder targets intact.
 fn should_pin_over_role(role: Role, has_incoming_pin: bool) -> bool {
-    has_incoming_pin && !matches!(role, Role::Trash | Role::Folder | Role::PinnedFolder)
+    has_incoming_pin
+        && !matches!(
+            role,
+            Role::Trash | Role::Folder | Role::PinnedFolder | Role::Tray
+        )
 }
 
 impl App {
@@ -242,6 +246,7 @@ impl App {
             | Role::PinnedFolder
             | Role::Group
             | Role::Start
+            | Role::Tray
             | Role::Window
             | Role::Shortcuts
             | Role::Separator => DropAction::Nothing,
