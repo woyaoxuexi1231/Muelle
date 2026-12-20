@@ -16,11 +16,13 @@ use windows::{
     Win32::{
         Foundation::{LPARAM, POINT, RECT, WPARAM},
         Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint},
+        System::Threading::{AttachThreadInput, GetCurrentThreadId},
         UI::{
             HiDpi::GetDpiForWindow,
             Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, VK_ESCAPE},
             WindowsAndMessaging::{
-                DispatchMessageW, GetForegroundWindow, GetMessageW, KillTimer, MSG, PostMessageW, PostQuitMessage,
+                DispatchMessageW, GetForegroundWindow, GetMessageW,
+                GetWindowThreadProcessId, KillTimer, MSG, PostMessageW, PostQuitMessage,
                 SW_SHOWNA, SWP_NOACTIVATE, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow,
                 TranslateMessage, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
                 WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NULL, WM_RBUTTONUP, WM_SYSKEYDOWN,
@@ -37,7 +39,8 @@ use crate::{appearance::Look, gfx::Gfx, menu, tray::Icon};
 
 const COLS: usize = 6;
 const MAX_ROWS: usize = 7;
-const CELL: f32 = 54.0;
+const CELL: f32 = 40.0;
+const ICON: f32 = 16.0;
 const PAD: f32 = 14.0;
 const HEADER: f32 = 34.0;
 const FOOTER: f32 = 24.0;
@@ -86,26 +89,33 @@ impl Panel {
         (index < self.icons.len()).then_some(index)
     }
 
+    fn hover_rect(&self, index: usize) -> Option<(f32, f32, f32)> {
+        let row = index / COLS;
+        let col = index % COLS;
+        if index >= self.icons.len() || row >= self.visible_rows {
+            return None;
+        }
+        let inset = (self.cell * 0.08).round();
+        let size = self.cell - inset * 2.0;
+        Some((
+            self.grid_left + col as f32 * self.cell + inset,
+            self.grid_top + row as f32 * self.cell + inset - self.scroll_y,
+            size,
+        ))
+    }
+
     fn set_hover(&mut self, index: Option<usize>) {
+        let index = index.filter(|&i| i < self.icons.len());
         if self.hover_index == index {
             return;
         }
         self.hover_index = index;
-        let visible = index.is_some();
-        let _ = self.hover.SetIsVisible(visible);
+        let _ = self.hover.SetIsVisible(index.is_some());
         if let Some(index) = index
-            && let Some((_, x, y)) = self.cell_visuals.get(index)
+            && let Some((x, y, size)) = self.hover_rect(index)
         {
-            let inset = (self.cell * 0.06).round();
-            let _ = self.hover.SetSize(Vector2 {
-                X: self.cell - inset * 2.0,
-                Y: self.cell - inset * 2.0,
-            });
-            let _ = self.hover.SetOffset(Vector3 {
-                X: x + inset,
-                Y: y - self.scroll_y + inset,
-                Z: 0.0,
-            });
+            let _ = self.hover.SetSize(Vector2 { X: size, Y: size });
+            let _ = self.hover.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 });
         }
         let default_visible = index.is_none();
         for visual in &self.footer_default {
@@ -130,20 +140,11 @@ impl Panel {
                 Z: 0.0,
             });
         }
-        if let Some(index) = self.hover_index {
-            view_hover(self, index);
+        if let Some(index) = self.hover_index
+            && let Some((x, y, _)) = self.hover_rect(index)
+        {
+            let _ = self.hover.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 });
         }
-    }
-}
-
-fn view_hover(panel: &mut Panel, index: usize) {
-    if let Some((_, x, y)) = panel.cell_visuals.get(index) {
-        let inset = (panel.cell * 0.06).round();
-        let _ = panel.hover.SetOffset(Vector3 {
-            X: x + inset,
-            Y: y - panel.scroll_y + inset,
-            Z: 0.0,
-        });
     }
 }
 
@@ -197,13 +198,37 @@ pub fn show(
     anchor: POINT,
     look: Look,
     icons: &[Icon],
-) -> Option<(u64, bool)> {
-    match run(gfx, owner, anchor, look, icons) {
+    on_context: &mut dyn FnMut(u64),
+) -> Option<u64> {
+    match run(gfx, owner, anchor, look, icons, on_context) {
         Ok(picked) => picked,
         Err(error) => {
             muelle_shell::log::line(&format!("panel de bandeja: {error:#}"));
             None
         }
+    }
+}
+
+/// After a native context menu closes, Windows leaves the menu owner in the
+/// foreground. Attach to its input queue briefly so SetForegroundWindow and
+/// mouse capture come back to the panel, keeping it interactive and closeable.
+unsafe fn reclaim_input(hwnd: windows::Win32::Foundation::HWND) {
+    // SAFETY: Only queries live window/thread ids and restores our live panel.
+    unsafe {
+        let front = GetForegroundWindow();
+        if front != hwnd && !front.0.is_null() {
+            let mut pid = 0u32;
+            let other = GetWindowThreadProcessId(front, Some(&mut pid));
+            let ours = GetCurrentThreadId();
+            if other != 0 && other != ours {
+                let _ = AttachThreadInput(ours, other, true);
+                let _ = SetForegroundWindow(hwnd);
+                let _ = AttachThreadInput(ours, other, false);
+            } else {
+                let _ = SetForegroundWindow(hwnd);
+            }
+        }
+        let _ = SetCapture(hwnd);
     }
 }
 
@@ -213,7 +238,8 @@ fn run(
     anchor: POINT,
     look: Look,
     icons: &[Icon],
-) -> Result<Option<(u64, bool)>> {
+    on_context: &mut dyn FnMut(u64),
+) -> Result<Option<u64>> {
     let scale = muelle_shell::system::monitor_at(anchor)
         .map(|monitor| monitor.scale)
         .unwrap_or_else(|| {
@@ -325,7 +351,7 @@ fn run(
     let grid_top = pad + header_h;
     let grid_left = pad;
     let cell = px(CELL);
-    let side = (px(30.0)).round();
+    let side = px(ICON);
     let mut panel = Panel {
         dark,
         ink,
@@ -485,9 +511,12 @@ fn run(
     let opened = Instant::now();
     let mut armed = false;
     let mut picked = None;
+    let mut context_pending = false;
+    let mut context_saw_menu = false;
+    let mut context_since = Instant::now();
     let mut msg = MSG::default();
     loop {
-        if menu::dismissed() {
+        if menu::dismissed() && !context_pending {
             break;
         }
         // SAFETY: Standard message retrieval into a valid MSG; dispatched below.
@@ -505,10 +534,31 @@ fn run(
         let mut handled = true;
         match msg.message {
             WM_TIMER if own && msg.wParam.0 == FOCUS_TIMER => {
+                // A native context menu takes foreground while open. Keep the
+                // panel alive underneath until the guarded menu is gone (or
+                // no menu appeared within the guard window), then take input
+                // back so outside clicks close the panel normally again.
                 // SAFETY: Read-only query.
                 let front = unsafe { GetForegroundWindow() };
-                if front != hwnd && opened.elapsed() > Duration::from_millis(300) {
-                    break;
+                if context_pending {
+                    if crate::menu_guard::active_menu() {
+                        context_saw_menu = true;
+                    } else if context_saw_menu
+                        || context_since.elapsed() > Duration::from_millis(1600)
+                    {
+                        context_pending = false;
+                        context_saw_menu = false;
+                        menu::reset_dismissed();
+                        // SAFETY: Our own live window on this thread.
+                        unsafe {
+                            reclaim_input(hwnd);
+                            SetTimer(Some(hwnd), FOCUS_TIMER, 250, None);
+                        }
+                    }
+                } else if front != hwnd && opened.elapsed() > Duration::from_millis(300) {
+                    // Normally focus loss and capture loss arrive as
+                    // WM_ACTIVATE/WM_CAPTURECHANGED (handled by menu::dismissed).
+                    // Do not race a just-closed native menu here.
                 }
             }
             WM_MOUSEMOVE if own => {
@@ -519,6 +569,16 @@ fn run(
                 panel.scroll_by(delta);
             }
             WM_LBUTTONDOWN if own => {
+                if context_pending {
+                    context_pending = false;
+                    context_saw_menu = false;
+                    menu::reset_dismissed();
+                    // SAFETY: Our own live window on this thread.
+                    unsafe {
+                        reclaim_input(hwnd);
+                        SetTimer(Some(hwnd), FOCUS_TIMER, 250, None);
+                    }
+                }
                 if x < 0.0 || y < 0.0 || x >= width || y >= height {
                     break;
                 }
@@ -534,16 +594,26 @@ fn run(
                         break;
                     }
                     if let Some(index) = panel.hit_at(x, y) {
-                        picked = icons.get(index).map(|icon| (icon.id, false));
+                        picked = icons.get(index).map(|icon| icon.id);
                         break;
                     }
                 }
             }
             WM_RBUTTONUP if own => {
-                if let Some(index) = panel.hit_at(x, y) {
-                    picked = icons.get(index).map(|icon| (icon.id, true));
+                if let Some(index) = panel.hit_at(x, y)
+                    && let Some(icon) = icons.get(index)
+                {
+                    on_context(icon.id);
+                    context_pending = true;
+                    context_saw_menu = false;
+                    context_since = Instant::now();
+                    menu::reset_dismissed();
+                    // SAFETY: Our own live window; poll the guard a little
+                    // faster while a native context menu is coming and going.
+                    unsafe {
+                        SetTimer(Some(hwnd), FOCUS_TIMER, 120, None);
+                    }
                 }
-                break;
             }
             WM_MOUSEACTIVATE if own => {
                 handled = false;

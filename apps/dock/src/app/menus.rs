@@ -186,15 +186,28 @@ pub(super) fn run_outside(outside: Outside) {
                 app.suspend_companion();
                 Ok(())
             });
-            let picked = crate::tray_panel::show(&gfx, main_window(), anchor, look, &icons);
+            let mut on_context = |id: u64| {
+                crate::menu_guard::begin();
+                with_app("menú contextual de bandeja", |app| {
+                    if let Some(bar) = &app.menubar {
+                        bar.invoke_tray(id, true);
+                    }
+                    Ok(())
+                });
+            };
+            let picked = crate::tray_panel::show(
+                &gfx,
+                main_window(),
+                anchor,
+                look,
+                &icons,
+                &mut on_context,
+            );
             with_app("cerrar panel de bandeja", App::after_menu);
-            if let Some((id, context)) = picked {
-                if context {
-                    crate::menu_guard::begin();
-                }
+            if let Some(id) = picked {
                 with_app("icono de bandeja", |app| {
                     if let Some(bar) = &app.menubar {
-                        bar.invoke_tray(id, context);
+                        bar.invoke_tray(id, false);
                     }
                     Ok(())
                 });

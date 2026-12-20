@@ -31,7 +31,6 @@ use windows::{
 
 /// HWND of the tray context menu currently owning the top of the shell stack.
 static ACTIVE_MENU: AtomicIsize = AtomicIsize::new(0);
-
 /// The menu the shell stack must stay below, if one is open and visible.
 pub(crate) fn top_anchor() -> Option<HWND> {
     let raw = ACTIVE_MENU.load(Ordering::Acquire);
@@ -45,6 +44,11 @@ pub(crate) fn top_anchor() -> Option<HWND> {
     } else {
         None
     }
+}
+
+/// Whether a guarded tray context menu is currently on screen.
+pub(crate) fn active_menu() -> bool {
+    top_anchor().is_some()
 }
 
 /// Call immediately before asking a tray button to show its context menu.
