@@ -106,6 +106,15 @@ impl App {
         // The other displays' Docks decide alone: what holds this one out
         // (a menu, a drag, the weather) does not hold them.
         self.hide_unused_dock_mirrors();
+        if self.fullscreen {
+            // Keep the full-screen exit animation target pinned on the way out.
+            if self.slide.target != 1.0 {
+                self.slide.target = 1.0;
+                self.last_frame = Instant::now();
+                self.place_windows()?;
+            }
+            return Ok(());
+        }
         // One decision for timer, settings and overlap changes. Automatic
         // hiding wins; intelligent hiding matters only in its absence.
         let hidden = self.config.auto_hide || (self.config.smart_hide && self.smart_hidden);
@@ -698,7 +707,7 @@ impl App {
             // An auxiliary bar failure must not strand a hidden dock.
             if let Err(error) = bar
                 .set_dimmed(menu_bar_dimmed_on(followed, monitor.screen))
-                .and_then(|()| bar.set_visible(!bar_display_fullscreen))
+                .and_then(|()| bar.set_fullscreen_visible(&self.gfx, !bar_display_fullscreen))
             {
                 crate::recovery::graphics_error(&error);
                 muelle_shell::log::line(&format!("visibilidad de la barra superior: {error:#}"));
@@ -727,7 +736,7 @@ impl App {
                 mirror_fullscreen |= full;
                 let result = mirror
                     .set_dimmed(menu_bar_dimmed_on(followed, display))
-                    .and_then(|()| mirror.set_visible(!full))
+                    .and_then(|()| mirror.set_fullscreen_visible(&self.gfx, !full))
                     .and_then(|()| {
                         mirror.set_covered(
                             &self.gfx,
@@ -777,9 +786,33 @@ impl App {
                 self.drag = None;
                 self.ghost = None;
                 self.stop_drag_input();
+                // Slide/fade the Dock down, then hide its windows only once
+                // the spring has fully settled off-screen.
+                self.slide.target = 1.0;
+                let already_out = self.slide.value >= 0.999;
+                if already_out || !muelle_shell::system::animations_enabled() {
+                    self.slide.value = 1.0;
+                    self.slide.target = 1.0;
+                    self.slide.velocity = 0.0;
+                    self.fullscreen_hidden = true;
+                } else {
+                    self.fullscreen_hidden = false;
+                }
+                self.last_frame = Instant::now();
+            } else {
+                // Bring the windows back off-screen and let the spring slide
+                // them smoothly into place.
+                self.fullscreen_hidden = false;
+                self.slide.target = if self.config.auto_hide { 1.0 } else { 0.0 };
+                if !muelle_shell::system::animations_enabled() {
+                    self.slide.value = self.slide.target;
+                    self.slide.velocity = 0.0;
+                }
+                self.last_frame = Instant::now();
             }
             if let Err(error) = self.place_windows() {
                 self.fullscreen = previous;
+                self.fullscreen_hidden = false;
                 return Err(error);
             }
             if !fullscreen {

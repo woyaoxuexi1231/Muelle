@@ -951,6 +951,12 @@ pub struct MenuBar {
     /// With auto-hide on: the pointer is at the top edge, so the bar shows.
     revealed: bool,
     hide_until: Option<Instant>,
+    /// True while the bar is sliding/fading out for a full-screen app; keeps
+    /// the window alive until the exit animation completes.
+    fullscreen_exit: bool,
+    /// One place() call during the full-screen return starts the surface at its
+    /// off-screen state instead of resetting it to the final one.
+    fullscreen_enter_anim: bool,
     animation_epoch: usize,
     exit_animation: Option<ExitAnimation>,
     /// Where the full bar goes on screen.

@@ -874,7 +874,7 @@ impl App {
         let Some(stage) = &self.stage else {
             return Ok(());
         };
-        let visible = !self.fullscreen;
+        let visible = !self.fullscreen_hidden;
         // Preserve the expanded input area if the cursor is already over the
         // dock (for example, after launching an app with a dock click).
         let input_zone = if self.hovering || self.drag.is_some() {
@@ -1031,6 +1031,12 @@ impl App {
         let slide = self.slide.value * stage.slide_distance;
         (stage.weather_place, stage.clock_place) =
             super::clock::card_places(stage, self.clock.drag.as_ref(), state.right, slide);
+        let dock_opacity = if self.fullscreen {
+            (1.0 - self.slide.value).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        stage.scene.root.SetOpacity(dock_opacity)?;
         stage.scene.apply(&Frame {
             state: &state,
             hovered: self.hovered.filter(|&index| {

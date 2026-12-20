@@ -106,6 +106,138 @@ impl MenuBar {
         (self.bounds.bottom - self.bounds.top) as f32 * 0.3
     }
 
+    /// Full-screen enter/leave: slide the bar down and fade it out, then hide
+    /// its window once the compositor finishes; on return, show it below its
+    /// resting place and slide/fade it back in.
+    pub fn set_fullscreen_visible(&mut self, gfx: &Gfx, visible: bool) -> Result<()> {
+        if !visible {
+            if !self.visible && self.hide_until.is_none() && !self.fullscreen_exit {
+                return Ok(());
+            }
+            self.cancel_island_hover();
+            self.cancel_panel_close();
+            self.keyboard = None;
+            self.cancel_progress();
+            self.release_volume(None)?;
+            self.visible = false;
+            if self.auto_hide {
+                self.revealed = false;
+            }
+            self.animation_epoch = self.animation_epoch.wrapping_add(1);
+            self.exit_animation = None;
+            self.fullscreen_enter_anim = false;
+            if system::animations_enabled() {
+                self.hide_until = Some(
+                    Instant::now() + Duration::from_millis(u64::from(HIDE_FALLBACK_MS)),
+                );
+                self.fullscreen_exit = true;
+                self.place()?;
+                if let Err(error) = self.animate_fullscreen_visibility(gfx, false) {
+                    muelle_shell::log::line(&format!(
+                        "animación de pantalla completa (barra): {error:#}"
+                    ));
+                    self.hide_until = None;
+                    self.fullscreen_exit = false;
+                    self.reset_surface()?;
+                    self.place()?;
+                }
+            } else {
+                self.hide_until = None;
+                self.fullscreen_exit = false;
+                self.place()?;
+            }
+            return Ok(());
+        }
+        let was_hidden = !self.visible || self.hide_until.is_some() || self.fullscreen_exit;
+        if self.visible && !was_hidden {
+            return Ok(());
+        }
+        self.animation_epoch = self.animation_epoch.wrapping_add(1);
+        self.exit_animation = None;
+        self.hide_until = None;
+        self.fullscreen_exit = false;
+        self.visible = true;
+        if was_hidden && system::animations_enabled() {
+            self.surface.StopAnimation(h!("Offset.Y"))?;
+            self.surface.StopAnimation(h!("Opacity"))?;
+            self.surface
+                .SetOffset(Vector3::new(0.0, self.fullscreen_lift(), 0.0))?;
+            self.surface.SetOpacity(0.0)?;
+            self.fullscreen_enter_anim = true;
+            let placed = self.place();
+            self.fullscreen_enter_anim = false;
+            placed?;
+            if let Err(error) = self.animate_fullscreen_visibility(gfx, true) {
+                muelle_shell::log::line(&format!(
+                    "animación de pantalla completa (barra): {error:#}"
+                ));
+                self.reset_surface()?;
+            }
+        } else {
+            self.fullscreen_enter_anim = false;
+            self.place()?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn fullscreen_lift(&self) -> f32 {
+        (self.bounds.bottom - self.bounds.top).max(1) as f32
+    }
+
+    fn animate_fullscreen_visibility(&mut self, gfx: &Gfx, shown: bool) -> Result<()> {
+        let c = &gfx.compositor;
+        let ease = if shown {
+            c.CreateCubicBezierEasingFunction(Vector2::new(0.16, 1.0), Vector2::new(0.3, 1.0))?
+        } else {
+            c.CreateCubicBezierEasingFunction(Vector2::new(0.4, 0.0), Vector2::new(1.0, 1.0))?
+        };
+        let duration = TimeSpan {
+            Duration: i64::from(if shown { 220 } else { 180 }) * 10_000,
+        };
+        let lift = self.fullscreen_lift();
+        let slide = c.CreateScalarKeyFrameAnimation()?;
+        slide.SetDuration(duration)?;
+        slide.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        slide.InsertKeyFrameWithEasingFunction(1.0, if shown { 0.0 } else { lift }, &ease)?;
+        let fade = c.CreateScalarKeyFrameAnimation()?;
+        fade.SetDuration(duration)?;
+        fade.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        fade.InsertKeyFrameWithEasingFunction(1.0, if shown { 1.0 } else { 0.0 }, &ease)?;
+        let batch = (!shown)
+            .then(|| c.CreateScopedBatch(CompositionBatchTypes::Animation))
+            .transpose()?;
+        let started = (|| -> Result<()> {
+            self.surface.StartAnimation(h!("Offset.Y"), &slide)?;
+            self.surface.StartAnimation(h!("Opacity"), &fade)?;
+            Ok(())
+        })();
+        if let Some(batch) = batch {
+            let window = self.hwnd.0 as isize;
+            let epoch = self.animation_epoch;
+            let completed = batch.Completed(&TypedEventHandler::new(move |_, _| {
+                // SAFETY: Only scalar state is posted back to the UI thread.
+                // A cancelled transition's already queued reply is ignored.
+                unsafe {
+                    let _ = PostMessageW(
+                        Some(HWND(window as *mut _)),
+                        HIDE_ANIMATION_DONE,
+                        WPARAM(epoch),
+                        LPARAM(0),
+                    );
+                }
+                Ok(())
+            }));
+            let ended = batch.End();
+            started?;
+            ended?;
+            let completed = completed?;
+            self.exit_animation = Some(ExitAnimation { batch, completed });
+        } else {
+            started?;
+        }
+        Ok(())
+    }
+
     pub(super) fn animate_visibility(&mut self, gfx: &Gfx, shown: bool) -> Result<()> {
         let c = &gfx.compositor;
         let ease = if shown {
@@ -203,13 +335,16 @@ impl MenuBar {
         let Some(deadline) = self.hide_until else {
             return Ok(());
         };
-        self.pointer_left_at(gfx, point)?;
-        if self.hide_until.is_none() {
-            return Ok(());
+        if !self.fullscreen_exit {
+            self.pointer_left_at(gfx, point)?;
+            if self.hide_until.is_none() {
+                return Ok(());
+            }
         }
         if completed_epoch.is_some() || now >= deadline {
             self.hide_until = None;
             self.exit_animation = None;
+            self.fullscreen_exit = false;
         }
         self.place()
     }
@@ -742,11 +877,13 @@ impl MenuBar {
             return Ok(());
         }
         let hidden = self.auto_hide && !self.revealed;
-        if !self.visible || !self.auto_hide {
+        let fullscreen_leaving = self.fullscreen_exit && self.hide_until.is_some();
+        if (!self.visible || !self.auto_hide) && !fullscreen_leaving {
             self.hide_until = None;
             self.exit_animation = None;
         }
-        let on_screen = self.visible && (!hidden || self.hide_until.is_some());
+        let on_screen = (self.visible && (!hidden || self.hide_until.is_some()))
+            || fullscreen_leaving;
         if let Some(monitor) = &self.accessories {
             monitor.set_visible(on_screen && !hidden);
         }
@@ -758,7 +895,7 @@ impl MenuBar {
             // Keep the hidden tree transparent. Restoring opacity here races
             // HWND hiding and flashes its last opaque frame on the next show.
             self.park_surface()?;
-        } else if !self.auto_hide {
+        } else if !self.auto_hide && self.visible && !self.fullscreen_enter_anim {
             self.reset_surface()?;
         }
         // Bottom-docked status bar: the dock reserves the whole bottom stack;
@@ -907,7 +1044,8 @@ impl MenuBar {
             return Ok(());
         }
         let hidden = self.auto_hide && !self.revealed;
-        let on_screen = self.visible && (!hidden || self.hide_until.is_some());
+        let on_screen = (self.visible && (!hidden || self.hide_until.is_some()))
+            || (self.fullscreen_exit && self.hide_until.is_some());
         if !on_screen {
             return Ok(());
         }

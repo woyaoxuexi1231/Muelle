@@ -942,6 +942,9 @@ pub(crate) struct App {
     /// When a taskbar showing on screen last made the dock hide it again.
     taskbar_repaired: Option<Instant>,
     fullscreen: bool,
+    /// True once the Dock has finished sliding/fading out for a full-screen app;
+    /// its windows stay visible during the transition and hide only at the end.
+    fullscreen_hidden: bool,
     smart_hidden: bool,
     /// Until when a hidden dock stays out to show an app asking for
     /// attention (see `App::peek_for_attention`).

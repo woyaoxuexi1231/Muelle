@@ -308,6 +308,7 @@ pub fn run() -> Result<()> {
             taskbar_attempts: 0,
             taskbar_repaired: None,
             fullscreen: false,
+            fullscreen_hidden: false,
             smart_hidden: false,
             peek_until: None,
             moving_since: None,
@@ -705,6 +706,8 @@ impl App {
         let dt = now.duration_since(self.last_frame).as_secs_f32();
         self.amount.step(dt);
         self.slide.step(dt);
+        let finish_fullscreen_hide =
+            self.fullscreen && !self.fullscreen_hidden && self.slide.is_settled();
         if let Some(stage) = &mut self.stage {
             stage.scroll.step(dt);
             self.last_scroll = stage.scroll;
@@ -723,6 +726,10 @@ impl App {
             let until = bounce.until.unwrap_or(LAUNCH_BOUNCE_LIMIT);
             elapsed < until
         });
+        if finish_fullscreen_hide {
+            self.fullscreen_hidden = true;
+            self.place_windows()?;
+        }
         self.render()?;
         Ok(restore.map(|hwnd| Outside::Activate(vec![hwnd])))
     }

@@ -165,6 +165,8 @@ impl MenuBar {
             covered: false,
             revealed: false,
             hide_until: None,
+            fullscreen_exit: false,
+            fullscreen_enter_anim: false,
             animation_epoch: 0,
             exit_animation: None,
             bounds: RECT::default(),
