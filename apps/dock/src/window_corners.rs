@@ -598,15 +598,6 @@ fn paint_frame(hwnd: HWND, key: &FrameKey, wallpaper: &Wallpaper) -> Result<()> 
     const SAMPLES: usize = 4;
     for y in 0..height {
         let sy = screen.top + y as i32;
-        // Above the stage, mirror the wallpaper rows the dock sits over:
-        // the top bar then samples the same backdrop slice as the dock, so
-        // both floating bars read as the same glass instead of the bar
-        // showing the pale top edge of the wallpaper.
-        let wallpaper_sy = if sy < stage.top {
-            (screen.bottom - (stage.top - sy)).clamp(screen.top, screen.bottom - 1)
-        } else {
-            sy
-        };
         for x in 0..width {
             let sx = screen.left + x as i32;
             let index = y * width + x;
@@ -651,10 +642,10 @@ fn paint_frame(hwnd: HWND, key: &FrameKey, wallpaper: &Wallpaper) -> Result<()> 
                     continue;
                 }
                 let alpha = ((outside * 255 + (SAMPLES * SAMPLES) / 2) / (SAMPLES * SAMPLES)) as u32;
-                pixels[index] = premultiplied(wallpaper.sample(sx, wallpaper_sy), alpha);
+                pixels[index] = premultiplied(wallpaper.sample(sx, sy), alpha);
                 continue;
             }
-            pixels[index] = opaque(wallpaper.sample(sx, wallpaper_sy));
+            pixels[index] = opaque(wallpaper.sample(sx, sy));
         }
     }
     commit_bitmap(hwnd, width as i32, height as i32, &pixels)
