@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use anyhow::Result;
-use muelle_core::{bounce, layout::Rect, magnify::magnify, roster::is_separator_id};
+use muelle_core::{bounce, layout::Rect, roster::is_separator_id};
 use muelle_shell::{
     files, pins,
     tracker::{self, normalize_id},
@@ -93,12 +93,7 @@ impl App {
             return self.render();
         }
 
-        let state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let state = stage.magnified(self.cursor, self.amount.value);
         let explorer = explorer_id();
         let rise = stage.icon * (stage.magnifier.max_scale - 1.0);
         let in_dock = across >= -rise;
@@ -204,12 +199,7 @@ impl App {
         let Some(stage) = &self.stage else {
             return DropAction::Nothing;
         };
-        let state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let state = stage.magnified(self.cursor, self.amount.value);
         let target = state
             .icon_at(&stage.layout, self.cursor, stage.gap)
             .and_then(|index| self.entries.get(index));

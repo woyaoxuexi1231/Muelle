@@ -61,7 +61,7 @@ use muelle_core::{
     attention::Attention,
     frame::{DockEdge, Frame as DockFrame},
     layout::{ItemKind, Layout, Rect},
-    magnify::Magnifier,
+    magnify::{Magnified, Magnifier, magnify},
     roster::Roster,
     spring::Spring,
 };
@@ -756,6 +756,11 @@ struct Stage {
     edge_zone: RECT,
     /// How far the dock slides toward its screen edge to hide completely.
     slide_distance: f32,
+    /// Horizontal scroll along an overflowing dock icon strip, in physical px.
+    scroll: Spring,
+    scroll_max: f32,
+    /// Width of each scroll arrow hit zone, in physical px (0 when not overflowing).
+    arrow_w: f32,
 }
 
 impl Stage {
@@ -763,6 +768,41 @@ impl Stage {
     /// negative away from the screen edge.
     fn to_dock(&self, point: POINT) -> (f32, f32) {
         self.frame.to_dock(point.x as f32, point.y as f32)
+    }
+
+    /// Scroll direction under a dock-space coordinate along the dock: -1 left/start,
+    /// +1 right/end, or None outside the arrow buttons.
+    fn scroll_arrow_at(&self, along: f32) -> Option<i8> {
+        if self.scroll_max <= 0.0 || self.arrow_w <= 0.0 {
+            return None;
+        }
+        if (0.0..self.arrow_w).contains(&along) {
+            Some(-1)
+        } else if along >= self.layout.width - self.arrow_w && along < self.layout.width {
+            Some(1)
+        } else {
+            None
+        }
+    }
+
+    /// Magnified icon rectangles with the overflowing strip's scroll applied,
+    /// in dock coordinates relative to the visible viewport.
+    fn magnified(&self, cursor: f32, amount: f32) -> Magnified {
+        let mut state = magnify(
+            &self.layout,
+            cursor + self.scroll.value,
+            amount,
+            &self.magnifier,
+        );
+        if self.scroll_max > 0.0 {
+            let shift = self.scroll.value;
+            for rect in &mut state.rects {
+                rect.x -= shift;
+            }
+            state.left = 0.0;
+            state.right = self.layout.width;
+        }
+        state
     }
 
     /// The screen box of a box in dock coordinates.

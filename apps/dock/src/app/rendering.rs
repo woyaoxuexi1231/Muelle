@@ -445,19 +445,49 @@ impl App {
         } else {
             0.0
         };
-        if dock.width + spread > available {
-            // Keep the roster reachable on a smaller display without
-            // changing the user's saved icon size.
+        // Original layout keeps user icon size fixed. When the strip is wider
+        // than the screen, it becomes a fixed-size horizontally scrolling
+        // viewport instead of shrinking every icon (which forced a full icon
+        // texture rebuild on every added/removed app).
+        let scroll_candidate = key.widgets.is_empty();
+        if !scroll_candidate && dock.width + spread > available {
+            // Widget-bearing docks still fit as before.
             metrics = metrics.scaled(available / (dock.width + spread));
-            // Indicators stay crisp at display DPI, so preserve their gutter.
             metrics.edge_padding = edge_padding;
             dock = make_layout(&metrics);
         }
         dock.width = dock.width.round();
-        if key.widgets.is_empty() {
+        dock.height = dock.height.round();
+        let natural_width = dock.width;
+        let arrow_w = px(24.0);
+        let viewport_width = if scroll_candidate && natural_width > available + 0.5 {
+            available.round()
+        } else {
+            natural_width
+        };
+        let scroll_max = if viewport_width < natural_width {
+            (natural_width - (viewport_width - 2.0 * arrow_w)).max(0.0)
+        } else {
+            0.0
+        };
+        let scroll_overflow = scroll_max > 0.0;
+        if scroll_overflow {
+            dock.width = viewport_width;
+            dock.elastic_width = viewport_width;
+        } else if key.widgets.is_empty() {
             dock.elastic_width = dock.width;
         }
-        dock.height = dock.height.round();
+        let mut scroll = self
+            .stage
+            .as_ref()
+            .map_or_else(|| muelle_core::spring::Spring::at(0.0, 18.0), |s| s.scroll);
+        scroll.value = scroll.value.clamp(0.0, scroll_max);
+        scroll.target = scroll.target.clamp(0.0, scroll_max);
+        if scroll_max <= 0.0 {
+            scroll.value = 0.0;
+            scroll.target = 0.0;
+            scroll.velocity = 0.0;
+        }
 
         self.entries = key.entries.clone();
         // Keep DWM live thumbnail registrations strictly aligned with the
@@ -588,6 +618,8 @@ impl App {
                 frame: window_frame,
                 shimmer_enabled: self.config.dock_shimmer,
                 remove_label: self.remove_label.as_ref(),
+                scroll_overflow,
+                arrow_w,
             },
         )?;
         let reorder = self.stage.as_ref().and_then(|previous| {
@@ -606,7 +638,17 @@ impl App {
             {
                 return None;
             }
-            let state = magnify(&dock, self.cursor, self.amount.value, &magnifier);
+            let mut state = magnify(
+                &dock,
+                self.cursor + scroll.value,
+                self.amount.value,
+                &magnifier,
+            );
+            if scroll_overflow {
+                for rect in &mut state.rects {
+                    rect.x -= scroll.value;
+                }
+            }
             let offsets: Vec<f32> = key
                 .entries
                 .iter()
@@ -693,6 +735,9 @@ impl App {
             weather_place: None,
             clock_place: None,
             layout: dock,
+            scroll,
+            scroll_max,
+            arrow_w: if scroll_overflow { arrow_w } else { 0.0 },
         };
         self.stage = Some(stage);
         self.update_smart_hiding()?;
@@ -797,12 +842,7 @@ impl App {
             self.sync_weather();
             return Ok(());
         };
-        let mut state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let mut state = stage.magnified(self.cursor, self.amount.value);
         let now = Instant::now();
         if let Some(motion) = &stage.reorder {
             let elapsed = now.saturating_duration_since(motion.started);
@@ -816,7 +856,8 @@ impl App {
                 }
             }
         }
-        self.hovered = (self.hovering || self.pointed)
+        let over_scroll_arrow = stage.scroll_arrow_at(self.cursor).is_some();
+        self.hovered = ((self.hovering || self.pointed) && !over_scroll_arrow)
             .then(|| pointed_at(&self.entries, &state, stage, self.cursor))
             .flatten();
 
@@ -883,6 +924,7 @@ impl App {
         let at_rest = self.amount.value == 0.0
             && self.bounces.is_empty()
             && self.slide.is_settled()
+            && stage.scroll.is_settled()
             && stage.reorder.is_none()
             && drag.is_none();
         let slide = self.slide.value * stage.slide_distance;
@@ -899,6 +941,8 @@ impl App {
             slide,
             snap: at_rest,
             visible: on_screen,
+            scroll: stage.scroll.value,
+            scroll_max: stage.scroll_max,
         })?;
 
         let visible = !self.fullscreen;

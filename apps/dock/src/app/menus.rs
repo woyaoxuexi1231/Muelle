@@ -4,7 +4,7 @@ use std::{sync::atomic::Ordering, thread};
 
 use anyhow::Result;
 use muelle_config::{FolderSort, FolderView};
-use muelle_core::{layout::Rect, magnify::magnify};
+use muelle_core::layout::Rect;
 use muelle_shell::{end_task::PreparedEndTask, folder, jumplist, launcher, pins, tracker};
 use windows::Win32::Foundation::{HWND, POINT};
 
@@ -375,12 +375,7 @@ impl App {
     /// away from the screen edge (see `Stage::menu_placement`).
     pub(super) fn anchor_beside(&self, index: usize) -> Option<POINT> {
         let stage = self.stage.as_ref()?;
-        let state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let state = stage.magnified(self.cursor, self.amount.value);
         let rect = state.rects.get(index)?;
         let gap = (stage.gap / 2.0).round() as i32;
         Some(stage.beside(*rect, gap))
@@ -389,12 +384,7 @@ impl App {
     /// Where Start opens for the Start icon under the pointer.
     pub(super) fn start_anchor(&self) -> Option<launcher::StartAnchor> {
         let stage = self.stage.as_ref()?;
-        let state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let state = stage.magnified(self.cursor, self.amount.value);
         let rect = state.rects.get(self.hovered?)?;
         Some(stage.start_anchor(*rect))
     }
@@ -494,12 +484,7 @@ impl App {
         let Some(stage) = &self.stage else {
             return Ok(None);
         };
-        let state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let state = stage.magnified(self.cursor, self.amount.value);
         let target_entry = self.hovered.and_then(|index| {
             let entry = self.entries.get(index)?;
             Some((entry.id.clone()?, entry.role, *state.rects.get(index)?))
@@ -981,7 +966,7 @@ fn rest_start_anchor(stage: &Stage) -> Option<launcher::StartAnchor> {
         .entries
         .iter()
         .position(|e| e.role == Role::Start)?;
-    let rest = magnify(&stage.layout, 0.0, 0.0, &stage.magnifier);
+    let rest = stage.magnified(0.0, 0.0);
     Some(stage.start_anchor(*rest.rects.get(index)?))
 }
 

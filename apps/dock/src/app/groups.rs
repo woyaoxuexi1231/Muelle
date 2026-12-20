@@ -1,7 +1,6 @@
 //! Opening groups and coordinating their detached input/drag windows.
 
 use anyhow::Result;
-use muelle_core::magnify::magnify;
 use windows::Win32::{
     Foundation::POINT,
     UI::{Input::KeyboardAndMouse::SetCapture, WindowsAndMessaging::SetTimer},
@@ -34,12 +33,7 @@ impl App {
         else {
             return Ok(());
         };
-        let state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let state = stage.magnified(self.cursor, self.amount.value);
         let Some(rect) = state.rects.get(index) else {
             return Ok(());
         };

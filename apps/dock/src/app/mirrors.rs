@@ -6,7 +6,7 @@ use anyhow::Result;
 use muelle_core::{
     frame::{DockEdge, Frame as DockFrame},
     layout::{ItemKind, Metrics, layout},
-    magnify::{Magnifier, magnify},
+    magnify::Magnifier,
     shimmer,
     spring::Spring,
 };
@@ -186,12 +186,7 @@ impl DockMirror {
             return Ok(());
         };
         let entries_len = stage.key.entries.len();
-        let state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let state = stage.magnified(self.cursor, self.amount.value);
         self.hovered = self
             .hovering
             .then(|| state.icon_at(&stage.layout, self.cursor, stage.gap))
@@ -208,6 +203,8 @@ impl DockMirror {
             slide: self.slide.value,
             snap: at_rest,
             visible: on_screen,
+            scroll: 0.0,
+            scroll_max: 0.0,
         })
     }
 }
@@ -479,6 +476,8 @@ impl App {
                 frame: window_frame,
                 shimmer_enabled: self.config.dock_shimmer,
                 remove_label: self.remove_label.as_ref(),
+                scroll_overflow: false,
+                arrow_w: 0.0,
             },
         )?;
         let enter = px(ENTER_HALO);
@@ -525,6 +524,9 @@ impl App {
             weather_place: None,
             clock_place: None,
             layout: dock,
+            scroll: Spring::at(0.0, 18.0),
+            scroll_max: 0.0,
+            arrow_w: 0.0,
         };
         let mirror = &mut self.dock_mirrors[index];
         mirror.target.SetRoot(&stage.scene.root)?;
@@ -679,7 +681,7 @@ impl App {
         let mut point = POINT::default();
         unsafe { GetCursorPos(&mut point).ok()? };
         let (along, _) = stage.to_dock(point);
-        let state = magnify(&stage.layout, along, mirror.amount.value, &stage.magnifier);
+        let state = stage.magnified(along, mirror.amount.value);
         let idx = state.icon_at(&stage.layout, along, stage.gap)?;
         stage
             .key
@@ -697,7 +699,7 @@ impl App {
         // SAFETY: Writes only the local point.
         unsafe { GetCursorPos(&mut point).ok()? };
         let (along, _) = stage.to_dock(point);
-        let state = magnify(&stage.layout, along, mirror.amount.value, &stage.magnifier);
+        let state = stage.magnified(along, mirror.amount.value);
         let rect = state
             .rects
             .get(state.icon_at(&stage.layout, along, stage.gap)?)?;

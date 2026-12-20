@@ -2,7 +2,6 @@
 
 use anyhow::Result;
 use muelle_config::{FolderSort, FolderView, PinnedFolder};
-use muelle_core::magnify::magnify;
 use windows::Win32::UI::WindowsAndMessaging::SetTimer;
 
 use crate::{
@@ -57,12 +56,7 @@ impl App {
         }) else {
             return Ok(None);
         };
-        let state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let state = stage.magnified(self.cursor, self.amount.value);
         let Some(rect) = state.rects.get(index) else {
             return Ok(None);
         };

@@ -33,7 +33,7 @@ use windows_numerics::{Vector2, Vector3};
 
 use crate::{
     appearance::{Glass, Look, Material},
-    gfx::{Gfx, LabelBrush},
+    gfx::{Gfx, Ink, LabelBrush},
 };
 use muelle_shell::{
     app_badges::Badge,
@@ -672,6 +672,9 @@ pub struct SceneInput<'a> {
     pub shimmer_enabled: bool,
     /// Shown above an icon dragged out of the dock.
     pub remove_label: Option<&'a LabelBrush>,
+    /// Overflowing docks clip their icon strip between two scroll arrow zones.
+    pub scroll_overflow: bool,
+    pub arrow_w: f32,
 }
 
 /// Diameter of the open-app indicator dot, in physical pixels.
@@ -964,6 +967,8 @@ mod attention_tests {
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: true,
                 remove_label: None,
+scroll_overflow: false,
+arrow_w: 0.0,
             },
         )?;
         let shimmer = active
@@ -992,6 +997,8 @@ mod attention_tests {
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: false,
                 remove_label: None,
+scroll_overflow: false,
+arrow_w: 0.0,
             },
         )?;
         assert!(
@@ -1041,6 +1048,8 @@ mod attention_tests {
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: true,
                 remove_label: None,
+scroll_overflow: false,
+arrow_w: 0.0,
             },
         )?;
         let visual = |scene: &Scene, index: usize| {
@@ -1080,7 +1089,10 @@ mod attention_tests {
             target: None,
             slide: 0.0,
             snap: true,
+            
             visible: true,
+scroll: 0.0,
+scroll_max: 0.0,
         })?;
         // At the icon's top right, ending where an overlay would.
         let icon = state.rects[0];
@@ -1129,6 +1141,8 @@ mod attention_tests {
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: true,
                 remove_label: None,
+scroll_overflow: false,
+arrow_w: 0.0,
             },
         )?;
         let root = scene.root.clone();
@@ -1168,7 +1182,10 @@ mod attention_tests {
             target: None,
             slide: 0.0,
             snap: true,
+            
             visible: true,
+scroll: 0.0,
+scroll_max: 0.0,
         })?;
         let icon = state.rects[0];
         assert!(visual.Size()?.X > 0.0);
@@ -1316,6 +1333,8 @@ mod attention_tests {
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: true,
                 remove_label: None,
+scroll_overflow: false,
+arrow_w: 0.0,
             },
         )?;
         let downloading = Progress {
@@ -1379,7 +1398,10 @@ mod attention_tests {
             target: None,
             slide: 0.0,
             snap: true,
+            
             visible: true,
+scroll: 0.0,
+scroll_max: 0.0,
         })?;
         let icon = state.rects[0];
         assert!(visual.Size()?.X > 0.0 && visual.Size()?.X < icon.width);
@@ -1430,6 +1452,8 @@ mod attention_tests {
                         frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                         shimmer_enabled: true,
                         remove_label: None,
+scroll_overflow: false,
+arrow_w: 0.0,
                     },
                 )?;
                 let root = scene.root.clone();
@@ -1468,7 +1492,10 @@ mod attention_tests {
                     target: None,
                     slide: 0.0,
                     snap: false,
+                    
                     visible: true,
+scroll: 0.0,
+scroll_max: 0.0,
                 })?;
                 assert!(visual.IsVisible()?);
                 assert!(visual.Scale()?.X > 0.0);
@@ -1511,6 +1538,9 @@ pub struct Frame<'a> {
     /// Whether the dock window is actually on screen: false while a fullscreen app hides it
     /// and once it has slid fully away, so the shimmer loop stops in both cases.
     pub visible: bool,
+    /// Current horizontal scroll offset and maximum for an overflowing dock strip.
+    pub scroll: f32,
+    pub scroll_max: f32,
 }
 
 struct Label {
@@ -1572,6 +1602,10 @@ pub struct Scene {
     /// The dock glass's looping sweep; stopped whenever the dock is hidden or Windows
     /// animations are off.
     shimmer: Option<Shimmer>,
+    /// Left/right scroll arrow glyphs shown only while the strip overflows.
+    scroll_arrows: Option<(Label, Label)>,
+    width: f32,
+    arrow_w: f32,
 }
 
 impl Scene {
@@ -1614,6 +1648,8 @@ impl Scene {
             scale,
             frame,
             shimmer_enabled,
+            scroll_overflow,
+            arrow_w,
             ..
         } = *input;
         // Shared panel radius, capped by the dock's own safe growth ratio for
@@ -1721,7 +1757,35 @@ impl Scene {
         for label in labels.iter().flatten().chain(&remove_label) {
             children.InsertAtTop(&label.visual)?;
         }
+        if scroll_overflow && arrow_w > 0.0 && layout.width > 2.0 * arrow_w {
+            // Clip only the scrolling strip horizontally; icons still rise
+            // above the glass when magnified, so keep plenty of vertical room.
+            let clip = frame.rect(Rect {
+                x: arrow_w,
+                y: -4000.0,
+                width: layout.width - 2.0 * arrow_w,
+                height: layout.height + 8000.0,
+            });
+            let geometry = c.CreateRectangleGeometry()?;
+            geometry.SetSize(v2(clip.width, clip.height))?;
+            geometry.SetOffset(v2(clip.x, clip.y))?;
+            content.SetClip(&c.CreateGeometricClipWithGeometry(&geometry)?)?;
+        }
+        let scroll_arrows = if scroll_overflow && arrow_w > 0.0 {
+            let ink = if theme.light { Ink::Dark } else { Ink::Light };
+            let left_brush = gfx.text_brush_sized("‹", scale, 24.0, true, ink)?;
+            let right_brush = gfx.text_brush_sized("›", scale, 24.0, true, ink)?;
+            let left = Label::new(c, &left_brush)?;
+            let right = Label::new(c, &right_brush)?;
+            Some((left, right))
+        } else {
+            None
+        };
         layers.InsertAtTop(&content)?;
+        if let Some((left, right)) = &scroll_arrows {
+            layers.InsertAtTop(&left.visual)?;
+            layers.InsertAtTop(&right.visual)?;
+        }
 
         Ok(Self {
             root,
@@ -1752,6 +1816,9 @@ impl Scene {
             labels,
             remove_label,
             shimmer,
+            scroll_arrows,
+            width: layout.width,
+            arrow_w: if scroll_overflow { arrow_w } else { 0.0 },
         })
     }
 
@@ -1916,11 +1983,36 @@ impl Scene {
             slide,
             snap,
             visible,
+            scroll,
+            scroll_max,
         } = *frame;
         let fit = |value: f32| if snap { value.round() } else { value };
         let place = |rect: Rect| self.frame.rect(rect);
         let (slide_x, slide_y) = self.frame.outward(slide);
         self.root.SetOffset(v3(slide_x, slide_y))?;
+        if let Some((left, right)) = &self.scroll_arrows {
+            let left_on = scroll > 0.5;
+            let right_on = scroll < scroll_max - 0.5;
+            let y = (self.height - left.height) / 2.0;
+            let left_rect = place(Rect {
+                x: (self.arrow_w - left.width) / 2.0,
+                y,
+                width: left.width,
+                height: left.height,
+            });
+            let right_rect = place(Rect {
+                x: self.width - (self.arrow_w + right.width) / 2.0,
+                y,
+                width: right.width,
+                height: right.height,
+            });
+            left.visual.SetIsVisible(true)?;
+            left.visual.SetOffset(v3(fit(left_rect.x), fit(left_rect.y)))?;
+            left.visual.SetOpacity(if left_on { 0.92 } else { 0.28 })?;
+            right.visual.SetIsVisible(true)?;
+            right.visual.SetOffset(v3(fit(right_rect.x), fit(right_rect.y)))?;
+            right.visual.SetOpacity(if right_on { 0.92 } else { 0.28 })?;
+        }
         apply_shimmer(self.shimmer.as_ref(), visible)?;
         self.raise(drag.map(|drag| drag.index))?;
         self.place_merge(target.and_then(|index| {

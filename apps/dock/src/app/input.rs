@@ -278,6 +278,14 @@ impl App {
         let Some(at) = self.pointer_at_click()? else {
             return Ok(());
         };
+        if let Some(direction) = self
+            .stage
+            .as_ref()
+            .and_then(|stage| stage.scroll_arrow_at(self.cursor))
+        {
+            self.scroll_dock(f32::from(direction))?;
+            return Ok(());
+        }
         let Some(entry) = self.hovered.and_then(|index| self.entries.get(index)) else {
             return Ok(());
         };
@@ -303,6 +311,43 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    /// Scrolls an overflowing dock strip by one page (three icons) in the
+    /// requested direction, using the same spring as hover magnification.
+    pub(super) fn scroll_dock(&mut self, direction: f32) -> Result<()> {
+        let Some(stage) = &mut self.stage else {
+            return Ok(());
+        };
+        if stage.scroll_max <= 0.0 {
+            return Ok(());
+        }
+        let step = (stage.icon + stage.gap) * 3.0;
+        stage.scroll.target = (stage.scroll.target + direction * step).clamp(0.0, stage.scroll_max);
+        self.last_frame = Instant::now();
+        self.render()
+    }
+
+    /// Shift + mouse wheel over the dock scrolls the overflowing icon strip
+    /// horizontally without rebuilding any icon textures.
+    pub(super) fn dock_wheel(&mut self, delta: f32) -> Result<()> {
+        // SAFETY: Read-only keyboard state query.
+        let shifted = unsafe { GetAsyncKeyState(i32::from(VK_SHIFT.0)) < 0 };
+        if !shifted || delta == 0.0 {
+            return Ok(());
+        }
+        let Some(stage) = &mut self.stage else {
+            return Ok(());
+        };
+        if stage.scroll_max <= 0.0 {
+            return Ok(());
+        }
+        let step = (stage.icon + stage.gap) * 2.0;
+        let notches = delta / 120.0;
+        stage.scroll.target =
+            (stage.scroll.target - notches * step).clamp(0.0, stage.scroll_max);
+        self.last_frame = Instant::now();
+        self.render()
     }
 
     /// Button messages can arrive before a coalesced WM_MOUSEMOVE. Resolve

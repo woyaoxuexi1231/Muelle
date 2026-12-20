@@ -704,6 +704,9 @@ impl App {
         let dt = now.duration_since(self.last_frame).as_secs_f32();
         self.amount.step(dt);
         self.slide.step(dt);
+        if let Some(stage) = &mut self.stage {
+            stage.scroll.step(dt);
+        }
         self.step_dock_mirrors(dt);
         self.last_frame = now;
         if self
@@ -836,7 +839,7 @@ impl App {
             || self
                 .stage
                 .as_ref()
-                .is_some_and(|stage| stage.reorder.is_some())
+                .is_some_and(|stage| stage.reorder.is_some() || !stage.scroll.is_settled())
             || !self.bounces.is_empty()
             || !self.flights.is_empty()
             || self.moving_since.is_some()

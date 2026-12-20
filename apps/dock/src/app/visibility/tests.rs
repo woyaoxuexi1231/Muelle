@@ -72,6 +72,7 @@ impl Fixture {
             dock_mirrors: Vec::new(),
             desktop_corner: None,
             window_corners: crate::window_corners::WindowCorners::default(),
+            screen_corners: None,
             stage_edges: None,
             taskbar_worker: None,
             taskbar_retry: false,

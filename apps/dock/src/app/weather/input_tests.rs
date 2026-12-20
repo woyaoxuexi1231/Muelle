@@ -39,6 +39,8 @@ fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
             frame: local,
             shimmer_enabled: true,
             remove_label: None,
+            scroll_overflow: false,
+            arrow_w: 0.0,
         },
     )?;
     app.target.SetRoot(&scene.root)?;
@@ -109,6 +111,9 @@ fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
         edge_zone: zone,
         slide_distance: layout.height + 40.0,
         layout,
+        scroll: Spring::at(0.0, 18.0),
+        scroll_max: 0.0,
+        arrow_w: 0.0,
     });
     // No native network subscription or location: this replay only needs input.
     app.weather.configured = Some((true, app.config.weather_location_mode, None, None));

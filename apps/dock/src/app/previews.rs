@@ -2,7 +2,6 @@
 
 use anyhow::Result;
 use muelle_config::WindowPreviews;
-use muelle_core::magnify::magnify;
 use windows::Win32::{
     Foundation::POINT,
     UI::WindowsAndMessaging::{GetCursorPos, KillTimer, SetTimer},
@@ -184,12 +183,7 @@ impl App {
         let Some(stage) = &self.stage else {
             return Ok(());
         };
-        let state = magnify(
-            &stage.layout,
-            self.cursor,
-            self.amount.value,
-            &stage.magnifier,
-        );
+        let state = stage.magnified(self.cursor, self.amount.value);
         let rect = &state.rects[index];
         let anchor = stage.screen_rect(*rect);
         let windows = self.preview_windows(&candidate);
