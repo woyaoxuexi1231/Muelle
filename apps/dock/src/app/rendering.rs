@@ -249,13 +249,9 @@ impl App {
         ) {
             entries.insert(at, separator());
         }
-        let tray_at = if self.config.show_start {
+        if self.config.show_start {
             entries.insert(0, icon(START_ID, Role::Start, false));
-            1
-        } else {
-            0
-        };
-        entries.insert(tray_at, icon(TRAY_PANEL_ID, Role::Tray, false));
+        }
         if self.config.show_recents && !self.roster.recent().is_empty() {
             entries.push(separator());
             entries.extend(
@@ -289,6 +285,8 @@ impl App {
         if self.config.show_trash {
             entries.push(icon(recycle_bin::PARSING_NAME, Role::Trash, false));
         }
+        // Tray apps button lives at the far right, to the right of the recycle bin.
+        entries.push(icon(TRAY_PANEL_ID, Role::Tray, false));
         // Hiding fixed items can leave a section empty. Never leave loose dividers.
         let mut previous_separator = true;
         entries.retain(|entry| {
@@ -511,6 +509,7 @@ impl App {
                     | Role::Shortcuts
                     | Role::PinnedFolder
                     | Role::Separator
+                    | Role::Tray
             )
         {
             last_mid -= 1;
