@@ -21,6 +21,7 @@ fn menu_bar_extras_start_on_and_keep_saved_choices() -> Result<(), serde_json::E
     let older: Config = serde_json::from_str("{}")?;
     assert!(older.menu_bar_circle);
     assert!(older.menu_bar_circle_menu);
+    assert!(!older.menu_bar_circle_extra_actions);
     assert_eq!(older.menu_bar_icon, MenuBarIcon::Windows);
     let windows: Config = serde_json::from_str(r#"{"menuBarIcon":"windows"}"#)?;
     assert_eq!(windows.menu_bar_icon, MenuBarIcon::Windows);
@@ -35,20 +36,24 @@ fn menu_bar_extras_start_on_and_keep_saved_choices() -> Result<(), serde_json::E
     assert_eq!(blank.sanitized().menu_bar_icon_file, None);
     let chosen: Config = serde_json::from_str(r#"{"menuBarCircle":false}"#)?;
     assert!(!chosen.menu_bar_circle);
+    let extra: Config = serde_json::from_str(r#"{"menuBarCircleExtraActions":true}"#)?;
+    assert!(extra.menu_bar_circle_extra_actions);
+    let saved_extra: Config = serde_json::from_value(serde_json::to_value(&extra)?)?;
+    assert!(saved_extra.menu_bar_circle_extra_actions);
     let saved: Config = serde_json::from_str(&serde_json::to_string(&chosen)?)?;
     assert_eq!(saved, chosen);
     Ok(())
 }
 
 #[test]
-fn island_shelf_defaults_to_on_and_explicit_off_is_preserved() -> Result<(), serde_json::Error> {
+fn island_shelf_defaults_to_off_and_explicit_on_is_preserved() -> Result<(), serde_json::Error> {
     let missing: Config = serde_json::from_str("{}")?;
-    assert!(missing.menu_bar_shelf);
+    assert!(!missing.menu_bar_shelf);
 
-    let disabled: Config = serde_json::from_str(r#"{"menuBarShelf":false}"#)?;
-    assert!(!disabled.menu_bar_shelf);
-    let saved = serde_json::to_value(&disabled)?;
-    assert_eq!(saved.get("menuBarShelf"), Some(&serde_json::json!(false)));
+    let enabled: Config = serde_json::from_str(r#"{"menuBarShelf":true}"#)?;
+    assert!(enabled.menu_bar_shelf);
+    let saved = serde_json::to_value(&enabled)?;
+    assert_eq!(saved.get("menuBarShelf"), Some(&serde_json::json!(true)));
     Ok(())
 }
 
@@ -186,6 +191,7 @@ fn supported_languages_round_trip_without_changing_other_settings() -> Result<()
         ("ru", Language::Ru),
         ("ko", Language::Ko),
         ("fa", Language::Fa),
+        ("tr", Language::Tr),
     ] {
         let value = serde_json::json!({"language": code, "iconSize": 56});
         let config: Config = serde_json::from_value(value)?;
@@ -427,6 +433,25 @@ fn max_scale_should_be_one_when_magnification_is_off() {
         ..Config::default()
     };
     assert_eq!(config.max_scale(), 1.0);
+}
+
+#[test]
+fn explorer_and_start_icons_default_to_windows_own_and_read_unknown_values_so()
+-> Result<(), serde_json::Error> {
+    let older: Config = serde_json::from_str("{}")?;
+    assert_eq!(older.explorer_icon, ExplorerIcon::Native);
+    assert_eq!(older.start_icon, StartIcon::Tile);
+    let chosen: Config = serde_json::from_str(r#"{"explorerIcon":"finder","startIcon":"logo"}"#)?;
+    assert_eq!(chosen.explorer_icon, ExplorerIcon::Finder);
+    assert_eq!(chosen.start_icon, StartIcon::Logo);
+    let saved = serde_json::to_value(&chosen)?;
+    assert_eq!(saved["explorerIcon"], "finder");
+    assert_eq!(saved["startIcon"], "logo");
+    // A value from a newer version falls back to Windows' own pictures.
+    let newer: Config = serde_json::from_str(r#"{"explorerIcon":"nautilus","startIcon":"glass"}"#)?;
+    assert_eq!(newer.explorer_icon, ExplorerIcon::Native);
+    assert_eq!(newer.start_icon, StartIcon::Tile);
+    Ok(())
 }
 
 #[test]

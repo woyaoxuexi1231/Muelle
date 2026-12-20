@@ -354,7 +354,7 @@ impl Default for MenuBarWidgets {
             island_merged: false,
             island_cover_tint: false,
             island_dark_popups: false,
-            shelf: true,
+            shelf: false,
         }
     }
 }

@@ -15,6 +15,7 @@ use windows::{
                 PKEY_AppUserModel_ID, PKEY_Link_Arguments, PKEY_Link_TargetParsingPath,
             },
             FileSystem::GetDriveTypeW,
+            Packaging::Appx::GetPackagesByPackageFamily,
         },
         System::{
             Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IPersistFile, STGM_READ},
@@ -329,6 +330,11 @@ pub fn app_exists(id: &str) -> bool {
             .is_some_and(|profile| app_exists(&profile.executable));
     }
     if id.starts_with("shell:AppsFolder\\") {
+        if package_family(id).is_some_and(package_installed) {
+            return true;
+        }
+        // Not a package, or none found: the shell decides, as before. It can
+        // take seconds at sign-in, while it builds its list of apps.
         // SAFETY: Only asks the shell whether it can resolve the item.
         return unsafe {
             SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(id), None)
@@ -343,6 +349,31 @@ pub fn app_exists(id: &str) -> bool {
     // SAFETY: Read-only query on a drive root.
     let fixed = unsafe { GetDriveTypeW(&HSTRING::from(root)) } == DRIVE_FIXED;
     !fixed || path.exists()
+}
+
+/// The package family of a Store app's `shell:AppsFolder\\Family!App`:
+/// `Name_PublisherId`, the publisher id being 13 base-32 characters. None for
+/// other apps listed there (desktop programs with an id of their own).
+fn package_family(id: &str) -> Option<&str> {
+    let (family, _) = id.strip_prefix(APPS_FOLDER)?.split_once('!')?;
+    let (name, publisher) = family.rsplit_once('_')?;
+    (!name.is_empty()
+        && publisher.len() == 13
+        && publisher.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+    .then_some(family)
+}
+
+/// Whether Windows has a package of `family` installed for this user: a
+/// lookup in its package list, microseconds, with no shell involved.
+fn package_installed(family: &str) -> bool {
+    let (mut count, mut length) = (0u32, 0u32);
+    // With packages the empty buffers are "too small" and the counts are set
+    // all the same; without, it succeeds with none: the count says which.
+    // SAFETY: Null buffers with zero lengths only ask for the counts.
+    let _ = unsafe {
+        GetPackagesByPackageFamily(&HSTRING::from(family), &mut count, None, &mut length, None)
+    };
+    count > 0
 }
 
 pub fn link_target(link: &Path) -> Option<String> {
@@ -1009,6 +1040,35 @@ mod firefox_web_app_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn package_family_is_read_only_from_store_app_ids() {
+        assert_eq!(
+            package_family(r"shell:AppsFolder\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"),
+            Some("Microsoft.WindowsNotepad_8wekyb3d8bbwe")
+        );
+        assert_eq!(
+            package_family(
+                r"shell:AppsFolder\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"
+            ),
+            Some("windows.immersivecontrolpanel_cw5n1h2txyewy")
+        );
+        // Desktop programs listed in the apps folder have no package.
+        assert_eq!(package_family(r"shell:AppsFolder\Chrome"), None);
+        assert_eq!(
+            package_family(r"shell:AppsFolder\{6D809377-6AF0-444B-8957-A3773F02200E}\app.exe"),
+            None
+        );
+        assert_eq!(package_family(r"shell:AppsFolder\Some_App!Main"), None);
+        assert_eq!(package_family(r"shell:AppsFolder\_8wekyb3d8bbwe!App"), None);
+        assert_eq!(package_family(r"c:\windows\notepad.exe"), None);
+    }
+
+    #[test]
+    fn an_unknown_package_family_is_left_to_the_shell() {
+        // Never "missing" from the package list alone: the shell decides.
+        assert!(!package_installed("Muelle.NoSuchPackage_0000000000000"));
+    }
 
     fn utf16(text: &str) -> Vec<u8> {
         text.encode_utf16().flat_map(u16::to_le_bytes).collect()

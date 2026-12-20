@@ -37,6 +37,7 @@ fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
             theme: Theme::new(look),
             scale: 1.0,
             frame: local,
+            shimmer_enabled: true,
             remove_label: None,
         },
     )?;

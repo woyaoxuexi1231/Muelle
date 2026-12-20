@@ -22,7 +22,7 @@ for (const file of readdirSync(source).filter((name) => /\.tsx?$/.test(name))) {
   });
   compiled.set(filename, runInThisContext(`(function(require,module,exports){${code}\n})`, { filename }));
 }
-const texts = Object.fromEntries(["en", "es", "fr", "de", "zh", "hi", "ar", "bn", "pt", "ru", "ko", "fa"].map((language) => [
+const texts = Object.fromEntries(["en", "es", "fr", "de", "zh", "hi", "ar", "bn", "pt", "ru", "ko", "fa", "tr"].map((language) => [
   language, JSON.parse(readFileSync(path.join(source, "i18n", `${language}.json`), "utf8")),
 ]));
 const base = {
@@ -510,7 +510,8 @@ test("retired Windows status-item overrides expose no controls and create no sav
       texts[language].menuBarNotifications, texts[language].menuBarAllDisplays,
       texts[language].menuBarDimInactive,
       texts[language].menuBarLocalMusic,
-      texts[language].menuBarCircle, texts[language].menuBarCircleMenu]);
+      texts[language].menuBarCircle, texts[language].menuBarCircleMenu,
+      texts[language].menuBarCircleExtraActions]);
       const island = fixture("island", {
         language, menuBarMusic: true, aiUsage: true, menuBarSearch: old, menuBarTaskView: old,
         menuBarWidgets: old, menuBarBatteryPercent: old, menuBarIconAnimation: old, menuBarIslandShadow: old
@@ -526,7 +527,7 @@ test("retired Windows status-item overrides expose no controls and create no sav
   }
 });
 
-test("menu bar extras start on and each saves only its own choice", async () => {
+test("menu bar extras keep their defaults and each saves only its own choice", async () => {
   const view = fixture("menubar");
   const unmount = await view.mount();
   try {
@@ -540,6 +541,13 @@ test("menu bar extras start on and each saves only its own choice", async () => 
       await settle();
       assert.deepEqual(view.calls.at(-1), { [key]: false });
     }
+    const extraKey = "menuBarCircleExtraActions";
+    const extraText = texts.en[extraKey];
+    assert.equal(checked(extraText), false, extraKey);
+    view.change(extraText, true);
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls.at(-1), { [extraKey]: true });
   } finally { unmount(); }
 });
 
@@ -738,13 +746,13 @@ test("the player design and the merged island show only where they apply, and ea
     assert.equal(control(t.menuBarIslandMerged).props.checked, false);
     assert.equal(control(t.menuBarIslandDarkPopups).props.checked, true);
     assert.equal(control(t.menuBarIslandAiNotices).props.checked, false);
-    assert.equal(control(t.menuBarShelf).props.checked, true);
+    assert.equal(control(t.menuBarShelf).props.checked, false);
     for (const [label, value, patch] of [
       [t.menuBarPlayerStyle, "card", { menuBarPlayerStyle: "card" }],
       [t.menuBarIslandMerged, true, { menuBarIslandMerged: true }],
       [t.menuBarIslandDarkPopups, false, { menuBarIslandDarkPopups: false }],
       [t.menuBarIslandAiNotices, true, { menuBarIslandAiNotices: true }],
-      [t.menuBarShelf, false, { menuBarShelf: false }],
+      [t.menuBarShelf, true, { menuBarShelf: true }],
     ]) {
       view.change(label, value);
       view.fire(32);

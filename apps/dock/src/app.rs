@@ -363,6 +363,18 @@ const CMD_FOLDER_VIEW_GRID: u32 = 28;
 const CMD_FOLDER_VIEW_FAN: u32 = 29;
 const CMD_FOLDER_VIEW_LIST: u32 = 30;
 const CMD_ICON_COLOR: u32 = 31;
+const CMD_START_APPS: u32 = 32;
+const CMD_START_MOBILITY: u32 = 33;
+const CMD_START_EVENT_VIEWER: u32 = 34;
+const CMD_START_SYSTEM: u32 = 35;
+const CMD_START_DEVICE_MANAGER: u32 = 36;
+const CMD_START_NETWORK: u32 = 37;
+const CMD_START_DISK_MANAGEMENT: u32 = 38;
+const CMD_START_COMPUTER_MANAGEMENT: u32 = 39;
+const CMD_START_SHELL: u32 = 40;
+const CMD_START_SHELL_ADMIN: u32 = 41;
+const CMD_START_RUN: u32 = 42;
+const CMD_START_DESKTOP: u32 = 43;
 const CMD_WINDOW: u32 = 100;
 /// Jump list entries start here, after any window command.
 const CMD_JUMP: u32 = 1000;
@@ -474,6 +486,8 @@ pub(crate) enum Outside {
     Open(String),
     /// Start, beside the dock icon it was opened from when there is one.
     OpenStart(Option<launcher::StartAnchor>),
+    OpenRun,
+    ShowDesktop,
     OpenLaunchpad,
     Activate(Vec<isize>),
     Minimize(Vec<isize>),

@@ -176,6 +176,30 @@ pub enum WindowPreviews {
     Always,
 }
 
+/// The picture of File Explorer on the Dock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExplorerIcon {
+    /// macOS's Finder, which has the same role.
+    Finder,
+    /// The icon Windows gives it.
+    #[default]
+    #[serde(other)]
+    Native,
+}
+
+/// The picture of the Start button on the Dock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StartIcon {
+    /// The Windows logo alone, in light greys, with no tile under it.
+    Logo,
+    /// The white Windows logo on a blue tile.
+    #[default]
+    #[serde(other)]
+    Tile,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DockDensity {

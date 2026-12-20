@@ -28,8 +28,8 @@ use windows::{
             Input::KeyboardAndMouse::{
                 INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
                 KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_A, VK_B, VK_D,
-                VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LWIN, VK_N, VK_RWIN, VK_S, VK_SPACE, VK_TAB,
-                VK_V, VK_W,
+                VK_ESCAPE, VK_LCONTROL, VK_LMENU, VK_LWIN, VK_N, VK_R, VK_RWIN, VK_S, VK_SPACE,
+                VK_TAB, VK_V, VK_W,
             },
             Shell::{
                 Common::ITEMIDLIST, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
@@ -516,6 +516,11 @@ pub fn open_network_list() {
 /// button does (Win+D).
 pub fn show_desktop() {
     tap(&[VK_LWIN, VK_D]);
+}
+
+/// Opens the Windows Run dialog (Win+R).
+pub fn open_run() {
+    tap(&[VK_LWIN, VK_R]);
 }
 
 /// Minimum settle time after Win+B before sending Space so the taskbar's

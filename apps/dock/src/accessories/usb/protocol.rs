@@ -54,7 +54,12 @@ impl Profile {
     /// Maximum HID collections grouped under one receiver entry.
     pub fn max_collections(self) -> usize {
         match self.model {
-            Model::Razer => 8,
+            // Every collection of the device must fit: Windows announces them
+            // in no fixed order, and the DeathAdder V3 HyperSpeed exposes 12
+            // with its one 91-byte feature collection (MI_00) arriving last
+            // (issue #263). Sixteen real paths stay well inside the 4 KiB
+            // request to the query process.
+            Model::Razer => 16,
             Model::Logitech => 2,
             _ => 1,
         }

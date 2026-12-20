@@ -123,6 +123,16 @@ pub fn text(language: Language) -> Text {
             "باران",
             "آفلاین",
         ],
+        Language::Tr => [
+            "Önümüzdeki saatler",
+            "Önümüzdeki günler",
+            "Bugün",
+            "Şimdi",
+            "Hissedilen",
+            "Rüzgâr",
+            "Yağmur",
+            "Çevrimdışı",
+        ],
         _ => [
             "Next hours",
             "Next days",
@@ -146,6 +156,7 @@ pub fn text(language: Language) -> Text {
         Language::Bn => "প্রতি ঘণ্টা",
         Language::Ko => "시간별",
         Language::Fa => "ساعتی",
+        Language::Tr => "Saatlik",
         _ => "Hourly",
     };
     Text {

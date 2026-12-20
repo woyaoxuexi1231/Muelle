@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use muelle_core::{attention::Attention, spring::Spring};
 use muelle_shell::{
     appbar::AppBar,
-    power,
+    power, power_mode,
     recycle_bin::BinWatch,
     status,
     system::downloads_folder,
@@ -243,6 +243,7 @@ pub fn run() -> Result<()> {
     // SAFETY: The thread is already a single-threaded COM apartment (see
     // `main`); OLE adds drag and drop on top of it and is released at the end.
     unsafe { OleInitialize(None).context("inicio: inicializar OLE")? };
+    power_mode::restore_saver();
     // Copies left on the shelf by a dock that did not quit cleanly.
     crate::shelf::reset();
 
@@ -554,6 +555,7 @@ pub fn run() -> Result<()> {
         startup.elapsed().as_millis()
     ));
     message_loop();
+    power_mode::restore_saver();
     muelle_shell::screen::release_capture_cache();
     // The taskbar's overlay calls go back to Explorer.
     crate::overlays::stop();

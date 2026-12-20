@@ -26,6 +26,7 @@ pub fn text(language: Language) -> &'static Text {
         Language::Bn => &BN,
         Language::Ko => &KO,
         Language::Fa => &FA,
+        Language::Tr => &TR,
         _ => &EN,
     }
 }
@@ -311,6 +312,30 @@ impl Text {
     }
 }
 
+const TR: Text = Text {
+    conditions: [
+        "Açık",
+        "Parçalı bulutlu",
+        "Kapalı",
+        "Sisli",
+        "Çisenti",
+        "Yağmurlu",
+        "Dondurucu yağmur",
+        "Karlı",
+        "Sağanak",
+        "Gök gürültülü",
+        "Hava durumu yok",
+    ],
+    title: "Hava durumu",
+    loading: "Hava durumu alınıyor…",
+    location_needed: "Konum seçin",
+    unavailable: "Hava durumu yok",
+    current_location: "Geçerli konum",
+    saved_location: "Kayıtlı konum",
+    stale: "Önceki veriler",
+    settings: "Konum ve hava durumu…",
+    disable: "Hava durumunu kapat",
+};
 const FA: Text = Text {
     conditions: [
         "صاف",

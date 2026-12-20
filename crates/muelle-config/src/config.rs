@@ -4,11 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Appearance, ClockFormat, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE, DOCK_WINDOW_GAP_RANGE,
-    DockApps, DockAutoHideSpeed, DockDensity, DockGroup, DockPosition, DockWidget, GenieSpeed,
-    ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition, IslandStyle,
-    MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon, PinnedFolder,
-    PlayerStyle, SearchConfig, UsageGauge, UsageGrouping, WeatherCity, WeatherLocation,
-    WeatherLocationMode, WeatherStyle, WeatherTemperatureUnit, WindowPreviews,
+    DockApps, DockAutoHideSpeed, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
+    GenieSpeed, ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition,
+    IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon,
+    PinnedFolder, PlayerStyle, SearchConfig, StartIcon, UsageGauge, UsageGrouping, WeatherCity,
+    WeatherLocation, WeatherLocationMode, WeatherStyle, WeatherTemperatureUnit, WindowPreviews,
 };
 
 pub const CURRENT_VERSION: u32 = 1;
@@ -28,6 +28,7 @@ pub enum Language {
     Ru,
     Ko,
     Fa,
+    Tr,
     /// Follow the Windows display language. Also what a language added by a
     /// newer version reads as, so the file stays valid for older versions
     /// (serde requires this fallback to be the last variant).
@@ -66,6 +67,10 @@ pub struct Config {
     pub icon_tiles: bool,
     /// What those tiles are made of.
     pub icon_tile_style: IconTileStyle,
+    /// File Explorer's picture on the Dock.
+    pub explorer_icon: ExplorerIcon,
+    /// The Start button's picture on the Dock.
+    pub start_icon: StartIcon,
     /// The color of tinted tiles as `#rrggbb`; empty takes Windows' accent.
     pub icon_tint: String,
     /// Tiles the user chose from an app's menu, by Dock id: `"#rrggbb"`, or
@@ -171,8 +176,10 @@ pub struct Config {
     /// A circle before the name of the app in front.
     pub menu_bar_circle: bool,
     /// Pressing the circle opens a menu like macOS's Apple menu: settings,
-    /// Force Quit, sleep, restart, shut down, lock and sign out.
+    /// Force Quit, sleep, restart and shut down.
     pub menu_bar_circle_menu: bool,
+    /// Add Lock Screen and Sign Out to the circle's system menu.
+    pub menu_bar_circle_extra_actions: bool,
     /// What the icon before the app's name looks like.
     pub menu_bar_icon: MenuBarIcon,
     /// Muelle's copy of the user's picture, for `MenuBarIcon::Custom`.
@@ -227,8 +234,8 @@ pub struct Config {
     /// installs hooks in Claude Code's settings.
     pub menu_bar_island_ai_notices: bool,
     /// The island's shelf: files dropped on the island are copied there, to
-    /// be dragged into another app later. Emptied when the dock quits. On by
-    /// default: it shows nothing until a file is dropped on the island.
+    /// be dragged into another app later. Emptied when the dock quits. Off by
+    /// default: it shows nothing until it is enabled and a file is dropped.
     pub menu_bar_shelf: bool,
     /// Opt-in peripheral monitoring. Off means no accessory reader or queries.
     pub accessory_battery: bool,
@@ -528,6 +535,8 @@ impl Default for Config {
             icon_size: 48,
             icon_tiles: false,
             icon_tile_style: IconTileStyle::Light,
+            explorer_icon: ExplorerIcon::Native,
+            start_icon: StartIcon::Tile,
             icon_tint: String::new(),
             icon_tile_colors: std::collections::BTreeMap::new(),
             icon_tile_scale: DEFAULT_ICON_TILE_SCALE,
@@ -589,10 +598,11 @@ impl Default for Config {
             menu_bar_island_cover_tint: false,
             menu_bar_island_dark_popups: true,
             menu_bar_island_ai_notices: false,
-            menu_bar_shelf: true,
+            menu_bar_shelf: false,
             menu_bar_clock_target: None,
             menu_bar_circle: true,
             menu_bar_circle_menu: true,
+            menu_bar_circle_extra_actions: false,
             menu_bar_icon: MenuBarIcon::Windows,
             menu_bar_icon_file: None,
             accessory_battery: false,
