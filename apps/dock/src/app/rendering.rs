@@ -144,6 +144,40 @@ pub(super) fn indicator_edge_padding(scale: f32, indicators: bool) -> f32 {
     }
 }
 
+/// The AppBar strip the dock's current geometry asks Explorer to reserve.
+#[derive(Clone, Copy)]
+pub(super) struct DockReservation {
+    pub edge: Edge,
+    pub screen: RECT,
+    pub thickness: i32,
+}
+
+/// Whether the dock asks for an inset work area, and on which monitor/edge.
+pub(super) fn dock_reservation(key: &StageKey, layout_height: f32) -> DockReservation {
+    let automatic = key.auto_hide || key.smart_hide;
+    let px = |logical: f32| (logical * key.scale).round();
+    let margin = px(key.edge_gap as f32);
+    let auto_strip = (layout_height + margin + px(key.window_gap as f32)) as i32;
+    let thickness = if automatic {
+        0
+    } else {
+        dock_strip_height(key.edge, auto_strip, key.fixed_area_height, key.scale)
+    };
+    DockReservation {
+        edge: match key.edge {
+            DockEdge::Bottom => Edge::Bottom,
+            DockEdge::Left => Edge::Left,
+            DockEdge::Right => Edge::Right,
+        },
+        screen: if automatic {
+            primary_monitor().map_or(key.screen, |primary| primary.screen)
+        } else {
+            key.screen
+        },
+        thickness,
+    }
+}
+
 /// Height reserved at the screen edge for the Dock. A fixed bottom area keeps
 /// the middle stage's bottom edge still even when the Dock changes height
 /// while icons are added/removed; it never goes below what the Dock itself
@@ -512,12 +546,7 @@ impl App {
         );
         let frame = DockFrame::new(edge, (dock_x, dock_y), dock.height);
         // A hidden dock leaves the whole screen to maximized windows.
-        let strip = if self.config.hides_automatically() {
-            0
-        } else {
-            let auto_strip = (dock.height + margin + px(key.window_gap as f32)) as i32;
-            dock_strip_height(edge, auto_strip, key.fixed_area_height, scale)
-        };
+        let reservation = dock_reservation(&key, dock.height);
         // The resting dock's box on screen: across the edge it is as deep as
         // the layout is tall.
         let (box_width, box_height) = if edge.is_vertical() {
@@ -837,21 +866,12 @@ impl App {
         self.render()?;
         // Last: reserving space is a synchronous call to Explorer (40-60 ms
         // measured), and the dock is already on screen meanwhile.
-        let automatic = self.config.hides_automatically();
         if let Some(appbar) = &mut self.appbar {
-            // Auto-hide reserves zero height. Moving the dock must never
-            // change the destination monitor's work area.
-            let reservation = if automatic {
-                primary_monitor().map_or(screen, |primary| primary.screen)
-            } else {
-                screen
-            };
-            let side = match edge {
-                DockEdge::Bottom => Edge::Bottom,
-                DockEdge::Left => Edge::Left,
-                DockEdge::Right => Edge::Right,
-            };
-            appbar.reserve(side, reservation, strip);
+            appbar.reserve(
+                reservation.edge,
+                reservation.screen,
+                reservation.thickness,
+            );
         }
         self.sync_dock_mirrors(screen)?;
         self.sync_desktop_corner();

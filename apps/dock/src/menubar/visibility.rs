@@ -867,6 +867,34 @@ impl MenuBar {
         (self.visible && self.reserves()).then_some(self.bounds)
     }
 
+    /// Every AppBar this bar (and its other-display copies) holds, for
+    /// work-area verification.
+    pub(crate) fn appbars(&self) -> impl Iterator<Item = &muelle_shell::appbar::AppBar> {
+        self.appbar
+            .iter()
+            .chain(self.mirrors.iter().filter_map(|bar| bar.appbar.as_ref()))
+    }
+
+    /// Drops cached AppBar strips and re-applies them through `place`.
+    /// Used when Explorer resets the work area on a display-mode or DPI change.
+    pub(crate) fn reassert_appbars(&mut self) -> Result<()> {
+        if let Some(appbar) = &mut self.appbar {
+            appbar.invalidate();
+        }
+        for mirror in &mut self.mirrors {
+            if let Some(appbar) = &mut mirror.appbar {
+                appbar.invalidate();
+            }
+        }
+        let placed = self.place();
+        for mirror in &mut self.mirrors {
+            if let Err(error) = mirror.place() {
+                muelle_shell::log::line(&format!("barra superior en otra pantalla: {error:#}"));
+            }
+        }
+        placed
+    }
+
     /// Positions the window and reserves (or frees) its strip of the screen.
     pub(super) fn place(&mut self) -> Result<()> {
         self.sync_progress_watch();

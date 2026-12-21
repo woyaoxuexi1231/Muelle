@@ -1000,6 +1000,9 @@ pub(super) unsafe extern "system" fn wndproc(
             unsafe { SetTimer(Some(hwnd), BIN_TIMER, BIN_DELAY_MS, None) };
         }
         WM_SETTINGCHANGE if w.0 == SPI_SETWORKAREA => with_app("área de trabajo", |app| {
+            // Explorer rewrites the work area after display-mode/DPI changes
+            // and may drop AppBar reservations. Re-apply them if ours are gone.
+            app.check_work_area_reservations();
             app.three_panel.invalidate();
             app.three_panel.tick(app.fullscreen);
             Ok(())
@@ -1043,6 +1046,7 @@ pub(super) unsafe extern "system" fn wndproc(
                 DISPLAYS_CHANGED.store(true, Ordering::Relaxed);
                 with_app("pantalla de la mascota", |app| {
                     app.stop_mascot();
+                    app.arm_work_area_retry();
                     Ok(())
                 });
             }
@@ -1174,6 +1178,8 @@ pub(super) unsafe extern "system" fn wndproc(
                 app.weather_locked(false);
                 app.weather_resumed()?;
                 app.arm_welcome();
+                app.arm_work_area_retry();
+                app.check_work_area_reservations();
                 app.three_panel.invalidate();
                 Ok(())
             });
@@ -1215,6 +1221,9 @@ pub(super) unsafe extern "system" fn wndproc(
             Ok(())
         }),
         WM_TIMER if w.0 == WINDOW_CORNER_TIMER => with_app("esquinas de ventana", |app| {
+            // Explorer can silently reset the work area during display
+            // transitions; heal the AppBar strips within one tick.
+            app.check_work_area_reservations();
             let fullscreen = app.fullscreen;
             app.three_panel.tick(fullscreen);
             Ok(())
@@ -1243,12 +1252,15 @@ pub(super) unsafe extern "system" fn wndproc(
                         app.refresh()?;
                         app.refresh_backdrops()?;
                     }
+                    app.check_work_area_reservations();
                     app.update_fullscreen()?;
                     app.power_moment();
                     Ok(())
                 }),
                 SYNC_TIMER => with_app("lectura de ventanas", App::sync),
                 _ => with_app("ocultar la barra de Windows", |app| {
+                    app.arm_work_area_retry();
+                    app.check_work_area_reservations();
                     app.request_taskbar(true)
                 }),
             }
@@ -1257,7 +1269,10 @@ pub(super) unsafe extern "system" fn wndproc(
         // Once the taskbar is set to auto-hide, the dock strip moves to the
         // screen edge, so reserve and reposition it again.
         TASKBAR_TAKEN => with_app("reserva de espacio", |app| {
-            app.taskbar_taken(w.0 != 0, l.0 != 0)
+            let result = app.taskbar_taken(w.0 != 0, l.0 != 0);
+            app.arm_work_area_retry();
+            app.check_work_area_reservations();
+            result
         }),
         0x001E => with_app("horario del clima", App::weather_resumed), // WM_TIMECHANGE
         WM_POWERBROADCAST if w.0 == 4 => {

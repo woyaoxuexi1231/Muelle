@@ -42,7 +42,7 @@ use windows::{
                 IDC_ARROW, IsWindow, LoadCursorW, LWA_ALPHA, MA_NOACTIVATE,
                 RegisterClassW, GWL_EXSTYLE, GWL_STYLE, SetLayeredWindowAttributes, SetParent,
                 SetWindowLongPtrW, WS_CHILD, SPI_GETDESKWALLPAPER,
-                SPI_GETWORKAREA, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
+                SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
                 SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
                 SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
                 SetWindowPos, SystemParametersInfoW, ULW_ALPHA, UpdateLayeredWindow,
@@ -218,7 +218,12 @@ impl ThreePanel {
             self.hide();
             return;
         };
-        let stage = work_area();
+        let stage = RECT {
+            left: monitor.work_left,
+            top: monitor.work_top,
+            right: monitor.work_right,
+            bottom: monitor.work_bottom,
+        };
         // A valid stage is strictly inset from every screen edge (top bar,
         // dock and side gutters reserved). Anything else is a transient work
         // area; hiding is safer than masking apps with a full-screen wallpaper.
@@ -629,20 +634,6 @@ unsafe extern "system" fn frame_wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPAR
     }
     // SAFETY: forwards every other message to the default window procedure.
     unsafe { DefWindowProcW(hwnd, msg, w, l) }
-}
-
-fn work_area() -> RECT {
-    let mut rect = RECT::default();
-    // SAFETY: `rect` is a valid output buffer for SPI_GETWORKAREA.
-    unsafe {
-        let _ = SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some((&raw mut rect).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        );
-    }
-    rect
 }
 
 /// The floating menu bar's current window rect; falls back to the standard

@@ -6,7 +6,7 @@ use anyhow::Result;
 use muelle_config::DockPosition;
 use muelle_core::{frame::DockEdge, layout::Rect, spring::Spring};
 use muelle_shell::{
-    appbar::ABN_FULLSCREENAPP,
+    appbar::{ABN_FULLSCREENAPP, ABN_POSCHANGED, ABN_STATECHANGE},
     system::{Monitor, monitor_at, monitor_rects, primary_monitor},
     taskbar, tracker,
 };
@@ -1095,6 +1095,12 @@ impl App {
             // Windows notifications may be missing or unreliable, so use them
             // only as a signal to recheck the state.
             ABN_FULLSCREENAPP => self.update_fullscreen(),
+            // Explorer moved an AppBar or rebuilt the desktop geometry: only
+            // re-apply if the monitor work area no longer reflects our strips.
+            ABN_POSCHANGED | ABN_STATECHANGE => {
+                self.check_work_area_reservations();
+                Ok(())
+            }
             // The dock's own reservation can trigger this. The strip changes
             // only with the screen or dock size, already handled by `refresh`.
             _ => Ok(()),

@@ -103,6 +103,28 @@ impl StageEdges {
             bar.reserve(Edge::Right, screen, thickness);
         }
     }
+
+    /// Forgets both cached reservations, so a work-area repair re-applies the
+    /// side gutters even when their requested strips are unchanged.
+    pub fn invalidate(&mut self) {
+        if let Some(bar) = &mut self.left {
+            bar.invalidate();
+        }
+        if let Some(bar) = &mut self.right {
+            bar.invalidate();
+        }
+    }
+
+    /// The left and right AppBar reservations, for work-area verification.
+    pub fn appbars(&self) -> impl Iterator<Item = &muelle_shell::appbar::AppBar> {
+        self.left.iter().chain(self.right.iter())
+    }
+
+    /// Drops cached strips and reserves them again against `screen`.
+    pub fn reassert(&mut self, screen: RECT, scale: f32) {
+        self.invalidate();
+        self.ensure(screen, scale);
+    }
 }
 
 impl Drop for StageEdges {

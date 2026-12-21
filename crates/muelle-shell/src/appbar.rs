@@ -13,6 +13,8 @@ use windows::Win32::{
     },
 };
 
+pub const ABN_STATECHANGE: usize = 0;
+pub const ABN_POSCHANGED: usize = 1;
 pub const ABN_FULLSCREENAPP: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,9 +69,22 @@ fn granted(edge: Edge, got: RECT, wanted: RECT) -> bool {
     }
 }
 
+/// Whether a monitor work area still reflects `strip` along `edge`.
+/// Other AppBars can inset the work area further; only a work area that is
+/// less inset than our own strip means our reservation was dropped.
+pub fn work_area_respects(edge: Edge, strip: RECT, work: RECT) -> bool {
+    match edge {
+        Edge::Top => work.top >= strip.bottom,
+        Edge::Bottom => work.bottom <= strip.top,
+        Edge::Left => work.left >= strip.right,
+        Edge::Right => work.right <= strip.left,
+    }
+}
+
 pub struct AppBar {
     hwnd: HWND,
     reserved: Option<RECT>,
+    edge: Option<Edge>,
 }
 
 impl AppBar {
@@ -88,7 +103,21 @@ impl AppBar {
         registered.then_some(Self {
             hwnd,
             reserved: None,
+            edge: None,
         })
+    }
+
+    /// Forgets the cached reservation so the next `reserve` re-applies it to
+    /// Explorer even when the requested strip is unchanged. Explorer can drop
+    /// AppBar reservations when the display mode or DPI changes.
+    pub fn invalidate(&mut self) {
+        self.reserved = None;
+        self.edge = None;
+    }
+
+    /// The strip currently acknowledged by Explorer, with its edge.
+    pub fn reservation(&self) -> Option<(Edge, RECT)> {
+        self.edge.zip(self.reserved)
     }
 
     /// Reserves a strip `thickness` pixels deep along `edge` of monitor
@@ -97,7 +126,7 @@ impl AppBar {
     /// create a loop.
     pub fn reserve(&mut self, edge: Edge, screen: RECT, thickness: i32) {
         let wanted = strip(edge, screen, thickness);
-        if self.reserved == Some(wanted) {
+        if self.reserved == Some(wanted) && self.edge == Some(edge) {
             return;
         }
 
@@ -123,7 +152,9 @@ impl AppBar {
         }
         // Treat the reservation as complete only if the system granted the
         // requested area; otherwise, retry on the next call.
-        self.reserved = granted(edge, data.rc, wanted).then_some(wanted);
+        let granted = granted(edge, data.rc, wanted);
+        self.reserved = granted.then_some(wanted);
+        self.edge = granted.then_some(edge);
     }
 }
 
@@ -176,5 +207,46 @@ mod tests {
         assert!(!granted(Edge::Left, pushed, wanted));
         assert_eq!(keep_thickness(Edge::Left, pushed, 90).right, 138);
         assert_eq!(keep_thickness(Edge::Right, wanted, 60).left, 30);
+    }
+
+    #[test]
+    fn a_reset_work_area_is_detected_on_every_edge() {
+        let work = RECT {
+            left: 12,
+            top: 72,
+            right: 1908,
+            bottom: 990,
+        };
+        assert!(work_area_respects(
+            Edge::Bottom,
+            strip(Edge::Bottom, SCREEN, 90),
+            work
+        ));
+        assert!(work_area_respects(
+            Edge::Top,
+            strip(Edge::Top, SCREEN, 72),
+            work
+        ));
+        assert!(work_area_respects(
+            Edge::Left,
+            strip(Edge::Left, SCREEN, 12),
+            work
+        ));
+        assert!(work_area_respects(
+            Edge::Right,
+            strip(Edge::Right, SCREEN, 12),
+            work
+        ));
+        // Explorer reset the work area to the full screen: every strip is missing.
+        for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+            let held = match edge {
+                Edge::Top => work_area_respects(edge, strip(edge, SCREEN, 72), SCREEN),
+                Edge::Bottom => work_area_respects(edge, strip(edge, SCREEN, 90), SCREEN),
+                Edge::Left | Edge::Right => {
+                    work_area_respects(edge, strip(edge, SCREEN, 12), SCREEN)
+                }
+            };
+            assert!(!held, "{edge:?}");
+        }
     }
 }

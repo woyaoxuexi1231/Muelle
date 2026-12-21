@@ -78,6 +78,8 @@ impl Fixture {
             taskbar_retry: false,
             taskbar_attempts: 0,
             taskbar_repaired: None,
+            workarea_retry_at: None,
+            workarea_attempts_left: 0,
             fullscreen: false,
             fullscreen_hidden: false,
             fullscreen_dock_anim: false,

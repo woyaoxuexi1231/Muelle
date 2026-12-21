@@ -40,6 +40,7 @@ mod status_panels;
 mod system_menu;
 mod tint;
 mod visibility;
+mod workarea;
 mod weather;
 pub(crate) use weather::popup_signal as weather_popup_signal;
 pub(crate) use weather::signal as weather_signal;
@@ -223,6 +224,10 @@ const MAX_SNAPSHOTS: usize = 4;
 /// to apply its initial state before it can be taken over again.
 const TASKBAR_TIMER: usize = 3;
 const TASKBAR_DELAY_MS: u32 = 600;
+/// Work-area repair after a display-mode/DPI change: quick bounded retries
+/// that stop once Explorer's work area matches the AppBar strips again.
+const WORKAREA_MAX_ATTEMPTS: u8 = 6;
+const WORKAREA_RETRY_MS: u64 = 450;
 const TASKBAR_MAX_ATTEMPTS: u8 = 50;
 /// How long one attempt to hide the taskbar waits for the guard to start.
 /// Just after sign-in, antivirus can hold its launch for several seconds.
@@ -896,6 +901,10 @@ pub(crate) struct App {
     taskbar_attempts: u8,
     /// When a taskbar showing on screen last made the dock hide it again.
     taskbar_repaired: Option<Instant>,
+    /// When AppBar strips were last re-applied after Explorer dropped them,
+    /// and how many quick retries remain before waiting for a new event.
+    workarea_retry_at: Option<Instant>,
+    workarea_attempts_left: u8,
     fullscreen: bool,
     /// True once the Dock has finished sliding/fading out for a full-screen app;
     /// its windows stay visible during the transition and hide only at the end.
