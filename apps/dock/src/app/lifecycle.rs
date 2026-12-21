@@ -258,14 +258,13 @@ pub fn run() -> Result<()> {
             ..Default::default()
         });
 
-        // The input window must be genuinely activatable. It used to carry
-        // WS_EX_NOACTIVATE, which made our WM_MOUSEACTIVATE -> MA_ACTIVATE
-        // answer a no-op: Windows refuses to foreground a NOACTIVATE window,
-        // so SetForegroundWindow(target) still ran from a background process
-        // and hit the foreground lock. Keeping WS_EX_TOOLWINDOW hides it from
-        // taskbar / Alt+Tab while letting a real click on a different app's
-        // icon briefly make Muelle foreground long enough to raise that app.
-        let base = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+        // Keep the input window non-activating: clicks are delivered with
+        // MA_NOACTIVATE, so they never steal focus or raise this invisible
+        // window above the Dock's own composition, and one click still reaches
+        // on_press/on_release on the first try. Raising the target app is done
+        // by `launcher::bring_to_front` (foreground rights from that click,
+        // plus the AttachThreadInput fallback for foreground-lock cases).
+        let base = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let input = CreateWindowExW(
             base | WINDOW_EX_STYLE::default(),
             class,

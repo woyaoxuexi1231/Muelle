@@ -370,42 +370,18 @@ impl App {
 
     pub(super) fn activate_for_pointer(&self) -> bool {
         let front = tracker::foreground_window();
-        if self.stage.is_none()
-            || front == 0
-            || front == self.input.0 as isize
-            || tracker::is_desktop(HWND(front as *mut _))
-        {
-            return false;
-        }
-        let foreground_tracked = self.windows.iter().any(|window| window.hwnd == front);
-        // Shell flyouts are not tracked application windows: accepting this
-        // real click deactivates them before launch.
-        if !foreground_tracked {
-            return true;
-        }
-        // Another tracked app is active. If the click is on an app/window
-        // icon different from the active app, let Windows activate the dock
-        // for this click: a process that just became foreground is allowed to
-        // raise the clicked app (foreground lock often rejects a background
-        // SetForegroundWindow after remote sessions / shell recovery).
-        // Clicking the active app keeps MA_NOACTIVATE so it can minimize or
-        // cycle windows. Non-app buttons (Start, arrows, tray) stay as before.
-        let Some(entry) = self.hovered.and_then(|index| self.entries.get(index)) else {
-            return false;
-        };
-        let target_tracks_front = match entry.role {
-            Role::App => self.windows.iter().any(|window| {
-                window.hwnd == front && entry.id.as_deref() == Some(window.app_id.as_str())
-            }),
-            Role::Group => entry.members.iter().any(|member| {
-                self.windows
-                    .iter()
-                    .any(|window| window.hwnd == front && &window.app_id == member)
-            }),
-            Role::Window => entry.id.as_deref().and_then(window_of) == Some(front),
-            _ => return false,
-        };
-        !target_tracks_front
+        // Ordinary app clicks stay non-activating so the first click is
+        // delivered immediately (activating an invisible topmost input window
+        // consumes that click and made the Dock need a double click). Shell
+        // flyouts are not tracked application windows: accepting this click
+        // deactivates them before launch. Raising the clicked app itself is
+        // handled in launcher::bring_to_front with the click's foreground
+        // rights and an AttachThreadInput fallback.
+        self.stage.is_some()
+            && front != 0
+            && front != self.input.0 as isize
+            && !tracker::is_desktop(HWND(front as *mut _))
+            && !self.windows.iter().any(|window| window.hwnd == front)
     }
 
     pub(super) fn leave_if_outside(&mut self, point: POINT) -> Result<()> {
