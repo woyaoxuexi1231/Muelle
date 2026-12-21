@@ -334,15 +334,22 @@ fn drop_below(visible: RECT, strip: RECT) -> Option<i32> {
 /// (`XamlWindow`) carry `WS_CAPTION` style bits even though they are not app
 /// title bars. Shifting one down by the menu bar strip offsets the entire
 /// capture layer and leaves a duplicate bar at the top.
-fn covers_monitor(whole: RECT, screen: RECT, style: u32) -> bool {
-    style & WS_THICKFRAME.0 == 0
-        && whole.left <= screen.left
+fn covers_screen(whole: RECT, screen: RECT) -> bool {
+    whole.left <= screen.left
         && whole.top <= screen.top
         && whole.right >= screen.right
         && whole.bottom >= screen.bottom
 }
 
+fn covers_monitor(whole: RECT, screen: RECT, style: u32) -> bool {
+    style & WS_THICKFRAME.0 == 0 && covers_screen(whole, screen)
+}
+
 fn full_screen_overlay(window: HWND, whole: RECT, style: u32) -> bool {
+    style & WS_THICKFRAME.0 == 0 && window_covers_monitor(window, whole)
+}
+
+fn window_covers_monitor(window: HWND, whole: RECT) -> bool {
     // SAFETY: Read-only monitor query for a live window handle.
     let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
     let mut info = MONITORINFO {
@@ -351,7 +358,7 @@ fn full_screen_overlay(window: HWND, whole: RECT, style: u32) -> bool {
     };
     // SAFETY: `info` is a valid output buffer with its size initialized.
     unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool()
-        && covers_monitor(whole, info.rcMonitor, style)
+        && covers_screen(whole, info.rcMonitor)
 }
 
 /// Moves a window whose title bar sits under the menu bar's `strip` to just
@@ -675,8 +682,42 @@ fn is_shell_overlay_host(image: &str) -> bool {
     }
     // Screen-capture overlays take the foreground and cover the whole display
     // but must never hide the dock/bar during a screenshot.
+    is_capture_overlay_host(image)
+}
+
+fn is_capture_overlay_host(image: &str) -> bool {
     const CAPTURE: [&str; 3] = ["SnippingTool.exe", "ScreenClippingHost.exe", "ScreenSketch.exe"];
+    let name = image.rsplit(['\\', '/']).next().unwrap_or(image);
     CAPTURE.iter().any(|host| name.eq_ignore_ascii_case(host))
+}
+
+/// Whether a screen-capture overlay (Snipping Tool / screen clip) currently
+/// owns the foreground full-screen canvas.
+///
+/// While true, Muelle's own topmost shell windows must not re-assert
+/// themselves above the capture overlay; the overlay must stay on top.
+#[must_use]
+pub fn foreground_is_capture_overlay() -> bool {
+    // SAFETY: Read-only queries on the foreground window.
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_invalid() || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == 0 || pid == GetCurrentProcessId() {
+            return false;
+        }
+        let Some(image) = process_image(pid) else {
+            return false;
+        };
+        if !is_capture_overlay_host(&image) {
+            return false;
+        }
+        screen_rect(hwnd.0 as isize)
+            .is_some_and(|(whole, _)| window_covers_monitor(hwnd, whole))
+    }
 }
 
 /// Muelle's full-screen launcher, which runs in a process of its own and keeps

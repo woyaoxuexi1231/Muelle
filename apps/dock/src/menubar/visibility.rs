@@ -17,7 +17,7 @@ use windows::{
             Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
             WindowsAndMessaging::{
                 GetCursorPos, HWND_TOPMOST, KillTimer, PostMessageW, SWP_HIDEWINDOW,
-                SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE,
+                SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER,
                 SWP_SHOWWINDOW, SetTimer, SetWindowPos, SetWindowsHookExW,
                 UnhookWindowsHookEx, WH_MOUSE_LL,
             },
@@ -934,6 +934,14 @@ impl MenuBar {
             bottom: bounds.top + visual_h,
         };
         // SAFETY: Our own live window.
+        // A capture overlay (Snipping Tool) owns the topmost band while it is
+        // active; re-asserting the bar above it makes the bar show through the
+        // screenshot overlay. Keep the bar's z-order untouched until it closes.
+        let zorder = if muelle_shell::tracker::foreground_is_capture_overlay() {
+            SWP_NOZORDER
+        } else {
+            windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
+        };
         unsafe {
             if !on_screen {
                 self.pending_shrink = false;
@@ -950,7 +958,7 @@ impl MenuBar {
                     target_rect.top,
                     target_rect.right - target_rect.left,
                     target_rect.bottom - target_rect.top,
-                    flags,
+                    flags | zorder,
                 )?;
                 self.placed_window = Some((target_rect, false));
             } else if let Some((prev, true)) = self.placed_window
@@ -969,7 +977,7 @@ impl MenuBar {
                     0,
                     0,
                     0,
-                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOREDRAW,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOREDRAW | zorder,
                 )?;
                 if !self.pending_shrink {
                     self.pending_shrink = true;
@@ -984,7 +992,7 @@ impl MenuBar {
                     0,
                     0,
                     0,
-                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOREDRAW,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOREDRAW | zorder,
                 )?;
             } else {
                 self.pending_shrink = false;
@@ -1001,7 +1009,7 @@ impl MenuBar {
                     target_rect.top,
                     target_rect.right - target_rect.left,
                     target_rect.bottom - target_rect.top,
-                    SWP_NOACTIVATE | SWP_NOREDRAW | SWP_NOCOPYBITS | show_flag,
+                    SWP_NOACTIVATE | SWP_NOREDRAW | SWP_NOCOPYBITS | show_flag | zorder,
                 )?;
                 self.placed_window = Some((target_rect, true));
             }
@@ -1063,6 +1071,11 @@ impl MenuBar {
         if self.placed_window == Some((target_rect, true)) {
             return Ok(());
         }
+        let zorder = if muelle_shell::tracker::foreground_is_capture_overlay() {
+            SWP_NOZORDER
+        } else {
+            windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
+        };
         // SAFETY: Our own live window on the UI thread.
         unsafe {
             SetWindowPos(
@@ -1072,7 +1085,7 @@ impl MenuBar {
                 target_rect.top,
                 target_rect.right - target_rect.left,
                 target_rect.bottom - target_rect.top,
-                SWP_NOACTIVATE | SWP_NOREDRAW | SWP_NOCOPYBITS,
+                SWP_NOACTIVATE | SWP_NOREDRAW | SWP_NOCOPYBITS | zorder,
             )?;
         }
         self.placed_window = Some((target_rect, true));

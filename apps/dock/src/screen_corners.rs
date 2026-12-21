@@ -25,7 +25,7 @@ use windows::{
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_TOPMOST, IDC_ARROW,
             LoadCursorW, MA_NOACTIVATE, RegisterClassW, SWP_HIDEWINDOW, SWP_NOACTIVATE,
-            SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, ULW_ALPHA,
+            SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, ULW_ALPHA,
             UpdateLayeredWindow, WINDOW_EX_STYLE, WM_MOUSEACTIVATE, WNDCLASSW, WS_EX_LAYERED,
             WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
         },
@@ -57,24 +57,29 @@ static CORNER_HWNDS: [AtomicIsize; CORNERS] = [const { AtomicIsize::new(0) }; CO
 /// Re-asserts every live corner mask at the top of the topmost band. Safe to
 /// call from any code running on the dock UI thread.
 pub fn raise_above() {
-    for slot in &CORNER_HWNDS {
-        let raw = slot.load(Ordering::Relaxed);
-        if raw == 0 {
-            continue;
-        }
-        let hwnd = HWND(raw as *mut c_void);
-        // SAFETY: the handle was stored by `ScreenCorners::create` on this
-        // thread and cleared on drop; SWP_NOREDRAW keeps the mask content.
-        unsafe {
-            let _ = SetWindowPos(
-                hwnd,
-                Some(HWND_TOPMOST),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW,
-            );
+    // The capture overlay owns the topmost band while it is active; raising
+    // the corner masks above it would leave dark dots over the screenshot UI.
+    let capture = muelle_shell::tracker::foreground_is_capture_overlay();
+    if !capture {
+        for slot in &CORNER_HWNDS {
+            let raw = slot.load(Ordering::Relaxed);
+            if raw == 0 {
+                continue;
+            }
+            let hwnd = HWND(raw as *mut c_void);
+            // SAFETY: the handle was stored by `ScreenCorners::create` on this
+            // thread and cleared on drop; SWP_NOREDRAW keeps the mask content.
+            unsafe {
+                let _ = SetWindowPos(
+                    hwnd,
+                    Some(HWND_TOPMOST),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW,
+                );
+            }
         }
     }
     crate::three_panel::settle();
@@ -206,6 +211,11 @@ impl ScreenCorners {
             (screen.left, screen.bottom - side),
             (screen.right - side, screen.bottom - side),
         ];
+        let zorder = if muelle_shell::tracker::foreground_is_capture_overlay() {
+            SWP_NOZORDER
+        } else {
+            windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
+        };
         for (hwnd, (x, y)) in self.windows.iter().zip(spots) {
             // SAFETY: our live layered windows on the dock UI thread.
             unsafe {
@@ -216,7 +226,7 @@ impl ScreenCorners {
                     y,
                     side,
                     side,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW | zorder,
                 )?;
             }
         }
