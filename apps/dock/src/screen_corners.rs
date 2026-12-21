@@ -199,11 +199,18 @@ impl ScreenCorners {
             .max(4)
             .min(screen_width)
             .min(screen_height);
-        if side != self.side {
+        let side_changed = side != self.side;
+        if side_changed {
             for (hwnd, corner) in self.windows.iter().zip(Corner::ALL) {
                 paint_corner(*hwnd, side, corner)?;
             }
             self.side = side;
+        }
+        // Already placed at this geometry/visibility: avoid re-raising four
+        // layered windows on every Dock refresh (measured ~190 ms when many
+        // apps are busy), which would starve roster animations.
+        if self.shown && self.screen == screen && !side_changed {
+            return Ok(());
         }
         let spots = [
             (screen.left, screen.top),

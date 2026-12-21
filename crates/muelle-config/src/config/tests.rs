@@ -427,6 +427,29 @@ fn sanitized_should_never_magnify_below_the_icon_size() {
 }
 
 #[test]
+fn magnification_should_follow_icon_size_instead_of_an_absolute_size() {
+    let small = Config {
+        icon_size: 36,
+        magnification: true,
+        magnified_size: 96,
+        ..Config::default()
+    }
+    .sanitized();
+    assert_eq!(small.magnified_size, 59);
+    assert!(small.max_scale() <= 1.65);
+
+    let large = Config {
+        icon_size: 64,
+        magnification: true,
+        magnified_size: 96,
+        ..Config::default()
+    }
+    .sanitized();
+    assert_eq!(large.magnified_size, 96);
+    assert_eq!(large.max_scale(), 1.5);
+}
+
+#[test]
 fn max_scale_should_be_one_when_magnification_is_off() {
     let config = Config {
         magnification: false,

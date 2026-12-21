@@ -321,7 +321,11 @@ const WINDOW_CORNER_MS: u32 = 120;
 const REVEAL_STRIP: i32 = 2;
 /// An icon released this far above the magnified dock, in icon heights, leaves it.
 const REMOVE_DISTANCE: f32 = 0.8;
-const REORDER_DURATION: std::time::Duration = std::time::Duration::from_millis(140);
+const REORDER_DURATION: std::time::Duration = std::time::Duration::from_millis(180);
+/// Dock roster changes (apps opening/closing) glide over more frames so the
+/// glass, entering icons and sliding neighbours settle together.
+const ROSTER_TRANSITION_DURATION: std::time::Duration =
+    std::time::Duration::from_millis(340);
 /// A dragged app joins the icon under it (in a group) when released over
 /// its middle, past this fraction of its width from either side; over its
 /// sides, it moves between icons as usual.
@@ -752,6 +756,9 @@ struct Stage {
     scene: Scene,
     reorder: Option<ReorderMotion>,
     layout: Layout,
+    /// Last drawn glass plate span in dock coordinates; lets a roster change
+    /// start the new glass width from the old one instead of snapping.
+    last_plate: (f32, f32),
     weather_place: Option<crate::weather::Placement>,
     clock_place: Option<crate::weather::Placement>,
     magnifier: Magnifier,
@@ -865,8 +872,16 @@ impl Stage {
 }
 
 struct ReorderMotion {
-    started: Instant,
+    /// Last frame timestamp; progress accumulates capped deltas so a busy UI
+    /// thread cannot skip the whole transition in one stalled frame.
+    last: Instant,
+    elapsed: std::time::Duration,
+    duration: std::time::Duration,
     offsets: Vec<f32>,
+    /// New slots that were not in the previous roster: they grow and fade in.
+    entering: Vec<bool>,
+    /// Previous drawn glass span, translated into the new dock coordinates.
+    plate_from: (f32, f32),
 }
 
 pub(crate) struct App {

@@ -298,6 +298,7 @@ export const DOCK_FIXED_AREA_HEIGHT = { min: 0, max: 240 } as const;
 export const USAGE_SPACING = { min: 0, max: 48 } as const;
 export const USAGE_INNER_SPACING = { min: 0, max: 24 } as const;
 export const MAX_MAGNIFIED_SIZE = 160;
+export const MAX_MAGNIFICATION_RATIO = 1.65;
 
 export const loadConfig = () => invoke<Config>("get_config");
 /** A `.catch` handler for failures the window recovers from on its own:

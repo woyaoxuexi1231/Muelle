@@ -7,7 +7,8 @@ use crate::{
     DOCK_WINDOW_GAP_RANGE,
     DockApps, DockAutoHideSpeed, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
     GenieSpeed, ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition,
-    IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon,
+    IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFICATION_RATIO, MAX_MAGNIFIED_SIZE,
+    MascotCharacter, MenuBarIcon,
     PinnedFolder, PlayerStyle, SearchConfig, SearchStyle, StartIcon, UsageGauge, UsageGrouping,
     WeatherCity, WeatherLocation, WeatherLocationMode, WeatherStyle, WeatherTemperatureUnit,
     WindowPreviews,
@@ -445,9 +446,12 @@ impl Config {
                 Some((trimmed.to_owned(), pos))
             })
             .collect();
+        let max_magnified = MAX_MAGNIFIED_SIZE.min(
+            ((self.icon_size as f32) * MAX_MAGNIFICATION_RATIO).round() as u32,
+        );
         self.magnified_size = self
             .magnified_size
-            .clamp(self.icon_size, MAX_MAGNIFIED_SIZE);
+            .clamp(self.icon_size, max_magnified.max(self.icon_size));
         self.icon_tile_colors = self
             .icon_tile_colors
             .into_iter()
@@ -545,7 +549,7 @@ impl Config {
     pub fn max_scale(&self) -> f32 {
         let icon = self.effective_icon_size();
         if self.magnification {
-            self.magnified_size.max(icon) as f32 / icon as f32
+            (self.magnified_size.max(icon) as f32 / icon as f32).min(MAX_MAGNIFICATION_RATIO)
         } else {
             1.0
         }

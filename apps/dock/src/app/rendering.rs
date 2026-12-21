@@ -14,7 +14,7 @@ use muelle_core::{
 use muelle_shell::{
     appbar::Edge,
     power, recycle_bin,
-    system::{animations_enabled, primary_monitor},
+    system::primary_monitor,
 };
 use windows::Win32::{
     Foundation::{HWND, RECT},
@@ -29,7 +29,7 @@ use crate::thumbnails::Corners;
 
 use super::{
     App, BADGE_CORNER, BOUNCE_HEIGHT, ENTER_HALO, Entry, FLOAT_MARGIN, LABEL_ROOM, LEAVE_HALO,
-    RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role, SHADOW_ROOM,
+    RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ROSTER_TRANSITION_DURATION, ReorderMotion, Role, SHADOW_ROOM,
     SIDE_LABEL_MAX, START_ID, Stage, StageKey, TRAY_PANEL_ID, TRIM_DELAY_MS, TRIM_TIMER, place,
     window_id, window_of,
 };
@@ -610,7 +610,7 @@ impl App {
                 && previous.key.widgets.is_empty()
                 && key.widgets.is_empty()
                 && (previous.scale - scale).abs() < f32::EPSILON
-                && (old_radius - new_radius).abs() < 0.01
+                && (old_radius - new_radius).abs() <= 1.5
                 && previous.key.entries.len() == previous.layout.slots.len()
                 && key.entries.len() == dock.slots.len()
         }).map(|previous| {
@@ -648,49 +648,94 @@ impl App {
                     .iter()
                     .map(|entry| &entry.id)
                     .eq(key.entries.iter().map(|entry| &entry.id))
-                || !animations_enabled()
             {
                 return None;
             }
             let state = magnify(&dock, self.cursor, self.amount.value, &magnifier);
-            let offsets: Vec<f32> = key
-                .entries
-                .iter()
-                .zip(&state.rects)
-                .map(|(entry, rect)| {
-                    let Some(id) = entry.id.as_deref() else {
-                        return 0.0;
-                    };
-                    if self
-                        .drag
-                        .as_ref()
-                        .is_some_and(|drag| drag.id == id && !drag.from_group)
-                    {
-                        return 0.0;
+            let along = if edge.is_vertical() { dock_y } else { dock_x };
+            let old_along = previous.along_origin();
+            let new_along = if edge.is_vertical() {
+                frame.origin.1
+            } else {
+                frame.origin.0
+            };
+            let mut offsets = vec![0.0; key.entries.len()];
+            let mut entering = vec![false; key.entries.len()];
+            let mut removed = false;
+            if let Some(mapping) = mapping.as_ref() {
+                let mut used_old = vec![false; previous.key.entries.len()];
+                for (i, entry) in key.entries.iter().enumerate() {
+                    if let Some(old_index) = mapping.get(i).copied().flatten() {
+                        if let Some(flag) = used_old.get_mut(old_index) {
+                            *flag = true;
+                        }
+                        let Some(id) = entry.id.as_deref() else {
+                            continue;
+                        };
+                        if self
+                            .drag
+                            .as_ref()
+                            .is_some_and(|drag| drag.id == id && !drag.from_group)
+                        {
+                            continue;
+                        }
+                        if let Some(drawn) = previous.scene.slot_along(old_index) {
+                            offsets[i] = old_along + drawn - along - state.rects[i].x;
+                        }
+                    } else if entry.kind == ItemKind::Icon {
+                        entering[i] = true;
                     }
-                    let Some(index) = previous
+                }
+                removed = used_old.iter().any(|used| !used);
+            } else {
+                // Scene could not be reconciled in place (for example a
+                // theme change); match by id so existing icons still glide.
+                let mut used_old = vec![false; previous.key.entries.len()];
+                for (i, entry) in key.entries.iter().enumerate() {
+                    let Some(id) = entry.id.as_deref() else {
+                        continue;
+                    };
+                    if let Some(old_index) = previous
                         .key
                         .entries
                         .iter()
-                        .position(|entry| entry.id.as_deref() == Some(id))
-                    else {
-                        return 0.0;
-                    };
-                    // Start from the currently drawn icon, including any earlier
-                    // move still in progress when the user crosses another slot.
-                    let along = if edge.is_vertical() { dock_y } else { dock_x };
-                    previous.scene.slot_along(index).map_or(0.0, |drawn| {
-                        previous.along_origin() + drawn - along - rect.x
-                    })
-                })
-                .collect();
-            offsets
-                .iter()
-                .any(|offset| offset.abs() >= 0.5)
-                .then(|| ReorderMotion {
-                    started: Instant::now(),
-                    offsets,
-                })
+                        .position(|old| old.id.as_deref() == Some(id))
+                    {
+                        used_old[old_index] = true;
+                        if self
+                            .drag
+                            .as_ref()
+                            .is_some_and(|drag| drag.id == id && !drag.from_group)
+                        {
+                            continue;
+                        }
+                        if let Some(drawn) = previous.scene.slot_along(old_index) {
+                            offsets[i] = old_along + drawn - along - state.rects[i].x;
+                        }
+                    } else if entry.kind == ItemKind::Icon {
+                        entering[i] = true;
+                    }
+                }
+                removed = used_old.iter().any(|used| !used);
+            }
+            let roster_changed = entering.iter().any(|&entering| entering) || removed;
+            let moved = offsets.iter().any(|offset| offset.abs() >= 0.5);
+            if !moved && !roster_changed {
+                return None;
+            }
+            let shift = old_along - new_along;
+            Some(ReorderMotion {
+                last: Instant::now(),
+                elapsed: std::time::Duration::ZERO,
+                duration: if roster_changed {
+                    ROSTER_TRANSITION_DURATION
+                } else {
+                    REORDER_DURATION
+                },
+                offsets,
+                entering,
+                plate_from: (shift + previous.last_plate.0, shift + previous.last_plate.1),
+            })
         });
         let mut previous = previous;
         let (scene, reused) = if let Some(mapping) = mapping
@@ -703,6 +748,7 @@ impl App {
                 &contents,
                 &mapping,
                 self.remove_label.as_ref(),
+                reorder.is_some(),
             )?;
             (previous_stage.scene, true)
         } else {
@@ -727,6 +773,7 @@ impl App {
         }
 
         let (enter, leave) = (px(ENTER_HALO), px(LEAVE_HALO));
+        let last_plate = (0.0, dock.width);
         let stage = Stage {
             key,
             window_zone,
@@ -768,6 +815,7 @@ impl App {
                 },
             },
             slide_distance: dock.height + margin + room,
+            last_plate,
             weather_place: None,
             clock_place: None,
             layout: dock,
@@ -777,6 +825,15 @@ impl App {
         self.sync_badge_visuals()?;
         self.place_windows()?;
         self.schedule_trim();
+        // Start the motion after the composition tree and windows are ready;
+        // otherwise a slow scene rebuild can consume the whole transition
+        // before the first frame is even presented.
+        if let Some(stage) = &mut self.stage
+            && let Some(motion) = &mut stage.reorder
+        {
+            motion.elapsed = std::time::Duration::ZERO;
+            motion.last = Instant::now();
+        }
         self.render()?;
         // Last: reserving space is a synchronous call to Explorer (40-60 ms
         // measured), and the dock is already on screen meanwhile.
@@ -877,18 +934,57 @@ impl App {
         };
         let mut state = stage.magnified(self.cursor, self.amount.value);
         let now = Instant::now();
-        if let Some(motion) = &stage.reorder {
-            let elapsed = now.saturating_duration_since(motion.started);
-            if elapsed >= REORDER_DURATION {
-                stage.reorder = None;
+        let mut slot_opacity: Vec<f32> = Vec::new();
+        let mut transition_elapsed = std::time::Duration::ZERO;
+        let mut finished = false;
+        if let Some(motion) = &mut stage.reorder {
+            // Capped step: if window sync or Explorer stalls the UI thread,
+            // the transition still advances a little and plays every frame
+            // afterwards instead of jumping straight to its end state.
+            let delta = now
+                .saturating_duration_since(motion.last)
+                .min(std::time::Duration::from_millis(40));
+            motion.last = now;
+            motion.elapsed += delta;
+            transition_elapsed = motion.elapsed;
+            if transition_elapsed >= motion.duration {
+                finished = true;
+                transition_elapsed = motion.duration;
             } else {
-                let remaining = 1.0 - elapsed.as_secs_f32() / REORDER_DURATION.as_secs_f32();
-                let ease = remaining * remaining;
+                let t = transition_elapsed.as_secs_f32() / motion.duration.as_secs_f32();
+                // Smooth acceleration/deceleration across every display frame.
+                let eased = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+                let remaining = 1.0 - eased;
                 for (rect, offset) in state.rects.iter_mut().zip(&motion.offsets) {
-                    rect.x += offset * ease;
+                    rect.x += offset * remaining;
                 }
+                if motion.entering.iter().any(|&entering| entering) {
+                    slot_opacity = vec![1.0; state.rects.len()];
+                    let fade = 1.0 - (1.0 - t).powi(3);
+                    for (index, entering) in motion.entering.iter().enumerate() {
+                        if !entering {
+                            continue;
+                        }
+                        let scale = 0.58 + 0.42 * fade;
+                        if let Some(rect) = state.rects.get_mut(index) {
+                            let center = rect.x + rect.width / 2.0;
+                            let bottom = rect.y + rect.height;
+                            rect.width *= scale;
+                            rect.height *= scale;
+                            rect.x = center - rect.width / 2.0;
+                            rect.y = bottom - rect.height;
+                            slot_opacity[index] = fade;
+                        }
+                    }
+                }
+                state.left += (motion.plate_from.0 - state.left) * remaining;
+                state.right += (motion.plate_from.1 - state.right) * remaining;
             }
         }
+        if finished {
+            stage.reorder = None;
+        }
+        stage.last_plate = (state.left, state.right);
         self.hovered = (self.hovering || self.pointed)
             .then(|| pointed_at(&self.entries, &state, stage, self.cursor))
             .flatten();
@@ -963,6 +1059,8 @@ impl App {
             super::clock::card_places(stage, self.clock.drag.as_ref(), state.right, slide);
         stage.scene.apply(&Frame {
             state: &state,
+            slot_opacity: &slot_opacity,
+            transition_elapsed,
             hovered: self.hovered.filter(|&index| {
                 self.preview.is_none() && !self.menu_open && open_group != Some(index)
             }),

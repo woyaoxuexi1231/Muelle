@@ -196,6 +196,8 @@ impl DockMirror {
         let at_rest = self.amount.value == 0.0;
         stage.scene.apply(&Frame {
             state: &state,
+            slot_opacity: &[],
+            transition_elapsed: std::time::Duration::ZERO,
             hovered: self.hovered,
             lifts: &lifts,
             drag: None,
@@ -476,6 +478,7 @@ impl App {
         )?;
         let enter = px(ENTER_HALO);
         let leave = px(LEAVE_HALO);
+        let last_plate = (0.0, dock.width);
         let stage = Stage {
             key,
             window_zone,
@@ -515,6 +518,7 @@ impl App {
                 },
             },
             slide_distance: dock.height + margin + room,
+            last_plate,
             weather_place: None,
             clock_place: None,
             layout: dock,

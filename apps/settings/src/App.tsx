@@ -28,6 +28,7 @@ import {
   DOCK_FIXED_AREA_HEIGHT,
   USAGE_SPACING,
   USAGE_INNER_SPACING,
+  MAX_MAGNIFICATION_RATIO,
   MAX_MAGNIFIED_SIZE,
   type IconProblem,
   type MenuBarIcon,
@@ -271,7 +272,12 @@ export function App() {
     setConfig((current) => {
       if (!current) return current;
       const next = { ...current, ...patch };
+      const magnifiedCap = Math.min(
+        MAX_MAGNIFIED_SIZE,
+        Math.max(next.iconSize, Math.round(next.iconSize * MAX_MAGNIFICATION_RATIO)),
+      );
       if (next.magnifiedSize < next.iconSize) next.magnifiedSize = next.iconSize;
+      if (next.magnifiedSize > magnifiedCap) next.magnifiedSize = magnifiedCap;
       return next;
     });
     pending.current = { ...pending.current, ...patch };
@@ -786,7 +792,10 @@ export function App() {
                     label={t.magnifiedSize}
                     value={config.magnifiedSize}
                     min={config.iconSize}
-                    max={MAX_MAGNIFIED_SIZE}
+                    max={Math.min(
+                      MAX_MAGNIFIED_SIZE,
+                      Math.max(config.iconSize, Math.round(config.iconSize * MAX_MAGNIFICATION_RATIO)),
+                    )}
                     onChange={(magnifiedSize) => update({ magnifiedSize })}
                   />
                 </SubRow>

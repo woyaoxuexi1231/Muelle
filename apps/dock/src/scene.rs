@@ -10,6 +10,7 @@ mod material_tests;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    time::Duration,
 };
 
 use anyhow::Result;
@@ -1078,6 +1079,8 @@ mod attention_tests {
         );
         scene.apply(&Frame {
             state: &state,
+            slot_opacity: &[],
+            transition_elapsed: std::time::Duration::ZERO,
             hovered: None,
             lifts: &[0.0, 0.0],
             drag: None,
@@ -1167,6 +1170,8 @@ mod attention_tests {
         );
         scene.apply(&Frame {
             state: &state,
+            slot_opacity: &[],
+            transition_elapsed: std::time::Duration::ZERO,
             hovered: None,
             lifts: &[0.0, 0.0],
             drag: None,
@@ -1379,6 +1384,8 @@ mod attention_tests {
         );
         scene.apply(&Frame {
             state: &state,
+            slot_opacity: &[],
+            transition_elapsed: std::time::Duration::ZERO,
             hovered: None,
             lifts: &[0.0, 0.0],
             drag: None,
@@ -1464,6 +1471,8 @@ mod attention_tests {
                 );
                 scene.apply(&Frame {
                     state: &state,
+                    slot_opacity: &[],
+                    transition_elapsed: std::time::Duration::ZERO,
                     hovered: None,
                     lifts: &[8.0 * scale, 0.0],
                     drag: Some(Drag {
@@ -1506,6 +1515,11 @@ pub struct Drag {
 /// Everything that changes from one frame to the next.
 pub struct Frame<'a> {
     pub state: &'a Magnified,
+    /// Per-slot opacity for roster transitions; missing indices stay at 1.0.
+    pub slot_opacity: &'a [f32],
+    /// Progress clock for roster transitions (capped by the caller so a
+    /// stalled frame does not skip the exit animation).
+    pub transition_elapsed: Duration,
     pub hovered: Option<usize>,
     pub lifts: &'a [f32],
     pub drag: Option<Drag>,
@@ -1563,6 +1577,23 @@ struct SlotPaint {
     snap: bool,
 }
 
+/// How long an icon that left the roster lingers while it shrinks and fades.
+const DEPARTED_DURATION: Duration = Duration::from_millis(260);
+
+/// An icon slot removed from the roster, kept drawn for a short exit motion.
+struct DepartedSlot {
+    visual: SpriteVisual,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+}
+
+fn transition_ease(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
 pub struct Scene {
     pub root: ContainerVisual,
     frame: DockFrame,
@@ -1608,6 +1639,8 @@ pub struct Scene {
     width: f32,
     /// Last applied transform per slot: unchanged slots skip composition calls.
     applied_slots: RefCell<Vec<Option<SlotPaint>>>,
+    /// Slots removed by the latest roster change, fading out smoothly.
+    departed: RefCell<Vec<DepartedSlot>>,
     /// Last applied glass plate geometry (dock glass is static during hover).
     shown_plate: Cell<Option<(f32, f32, f32, f32)>>,
     /// Slot whose hover label is currently visible.
@@ -1802,6 +1835,7 @@ impl Scene {
             shimmer,
             width: layout.width,
             applied_slots: RefCell::new(vec![None; layout.slots.len()]),
+            departed: RefCell::new(Vec::new()),
             shown_plate: Cell::new(None),
             shown_label: Cell::new(None),
         })
@@ -1820,6 +1854,7 @@ impl Scene {
         contents: &[SlotContent<'_>],
         mapping: &[Option<usize>],
         remove_label: Option<&LabelBrush>,
+        animate_roster: bool,
     ) -> Result<()> {
         let n = layout.slots.len();
         debug_assert_eq!(contents.len(), n);
@@ -1963,6 +1998,25 @@ impl Scene {
             attention.push(oi.and_then(|oi| old_attention.get_mut(oi).and_then(Option::take)));
         }
 
+        // Unused old slots are roster removals: keep their visuals in place
+        // for a short shrink/fade so they do not disappear in one frame.
+        if animate_roster {
+            let mut departed = self.departed.borrow_mut();
+            for visual in old_slots.into_iter().flatten() {
+                let (Ok(offset), Ok(size)) = (visual.Offset(), visual.Size()) else {
+                    continue;
+                };
+                let _ = visual.SetOpacity(1.0);
+                children.InsertAtTop(&visual)?;
+                departed.push(DepartedSlot {
+                    visual,
+                    x: offset.X,
+                    y: offset.Y,
+                    width: size.X,
+                    height: size.Y,
+                });
+            }
+        }
         // Labels float above the icons, as in `build`.
         for label in labels.iter().flatten() {
             children.InsertAtTop(&label.visual)?;
@@ -2244,6 +2298,8 @@ impl Scene {
     pub fn apply(&self, frame: &Frame<'_>) -> Result<()> {
         let Frame {
             state,
+            slot_opacity,
+            transition_elapsed,
             hovered,
             lifts,
             drag,
@@ -2313,11 +2369,12 @@ impl Scene {
                 width: raw_width,
                 height: raw_height,
             });
-            let opacity = match dragged {
-                Some(drag) if drag.removing => 0.55,
-                Some(drag) if drag.ghost => 0.35,
-                _ => 1.0,
-            };
+            let opacity = slot_opacity.get(index).copied().unwrap_or(1.0)
+                * match dragged {
+                    Some(drag) if drag.removing => 0.55,
+                    Some(drag) if drag.ghost => 0.35,
+                    _ => 1.0,
+                };
             let key = SlotPaint {
                 x: placed.x,
                 y: placed.y,
@@ -2416,8 +2473,9 @@ impl Scene {
                 )?;
             }
             if let Some(Some(indicator)) = self.indicators.get(index) {
-                indicator.SetIsVisible(dragged.is_none())?;
+                indicator.SetIsVisible(dragged.is_none() && opacity > 0.05)?;
                 indicator.SetOffset(v3(fit(dot.x), fit(dot.y)))?;
+                indicator.SetOpacity(opacity)?;
             }
         }
         drop(paints);
@@ -2467,6 +2525,29 @@ impl Scene {
         } else if let Some(label) = &self.remove_label {
             label.visual.SetIsVisible(false)?;
         }
+        // Removed icons shrink toward their base while fading out under the
+        // arriving layout; once faded they leave the composition tree.
+        let children = self.content.Children()?;
+        let mut departed = self.departed.borrow_mut();
+        departed.retain(|slot| {
+            let t = transition_elapsed.as_secs_f32() / DEPARTED_DURATION.as_secs_f32();
+            if t >= 1.0 {
+                let _ = children.Remove(&slot.visual);
+                return false;
+            }
+            let ease = transition_ease(t);
+            let scale = 1.0 - 0.28 * ease;
+            let width = slot.width * scale;
+            let height = slot.height * scale;
+            let center = slot.x + slot.width / 2.0;
+            let bottom = slot.y + slot.height;
+            let _ = slot.visual.SetSize(v2(width, height));
+            let _ = slot
+                .visual
+                .SetOffset(v3(center - width / 2.0, bottom - height));
+            let _ = slot.visual.SetOpacity(1.0 - ease);
+            true
+        });
         Ok(())
     }
 

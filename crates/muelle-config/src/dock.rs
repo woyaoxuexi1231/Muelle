@@ -13,6 +13,9 @@ pub const DOCK_WINDOW_GAP_RANGE: (u32, u32) = (0, 32);
 /// the Dock area. 0 follows the Dock's live height.
 pub const DOCK_FIXED_AREA_RANGE: (u32, u32) = (0, 240);
 pub const MAX_MAGNIFIED_SIZE: u32 = 160;
+/// Magnification is tied to the resting icon size: a smaller Dock must not
+/// blow icons up to an absolute size that dwarfs the glass bar.
+pub const MAX_MAGNIFICATION_RATIO: f32 = 1.65;
 
 /// Pinned apps the user gathered in one dock icon by dropping one on
 /// another. Its `id` stands for it in `pinned`, in its place.
