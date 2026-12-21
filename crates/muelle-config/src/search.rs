@@ -161,10 +161,12 @@ pub enum SearchStyle {
     /// The launcher alone; the shortcut is left free.
     Launchpad,
     /// The shortcut opens the search window, the Windows key the launcher.
+    /// The fork defaults to this so Start opens the custom Launchpad and
+    /// Win+S keeps the custom search window.
+    #[default]
     Both,
     /// The search window alone. Also what an unknown value from a newer
     /// version reads as (serde needs this fallback last).
-    #[default]
     #[serde(other)]
     Spotlight,
 }
@@ -271,9 +273,8 @@ pub struct SearchConfig {
     pub keep_query: bool,
     pub close_on_blur: bool,
 
-    /// Spotlight on a new install. A file saved before there was a choice
-    /// also stays with the search window, so an update does not take Start's
-    /// place.
+    /// Launchpad + search on a new install (fork default): Start opens the
+    /// custom Launchpad while Win+S opens the custom search window.
     #[serde(default)]
     pub style: SearchStyle,
     /// Whether the wallpaper behind the launcher is blurred.
@@ -332,7 +333,7 @@ impl Default for SearchConfig {
             monitor: SearchMonitor::Mouse,
             keep_query: true,
             close_on_blur: true,
-            style: SearchStyle::Spotlight,
+            style: SearchStyle::Both,
             launch_blur: true,
             launch_dim: 30,
             theme: SearchTheme::Dock,
@@ -463,14 +464,31 @@ mod tests {
     }
 
     #[test]
-    fn a_new_install_starts_with_spotlight_only() -> Result<(), serde_json::Error> {
+    fn a_new_install_opens_launchpad_and_keeps_spotlight() -> Result<(), serde_json::Error> {
         let fresh = SearchConfig::default();
-        assert_eq!(fresh.style, SearchStyle::Spotlight);
+        assert_eq!(fresh.style, SearchStyle::Both);
         assert!(fresh.spotlight());
-        assert!(!fresh.launchpad());
+        assert!(fresh.launchpad());
         let updated: SearchConfig = serde_json::from_str(r#"{"enabled":true}"#)?;
-        assert_eq!(updated.style, SearchStyle::Spotlight);
+        assert_eq!(updated.style, SearchStyle::Both);
         Ok(())
+    }
+
+    #[test]
+    fn migration_moves_old_saved_spotlight_to_fork_launchpad_once() {
+        let mut old: crate::Config =
+            serde_json::from_str(r#"{"search":{"style":"spotlight"}}"#).unwrap();
+        assert!(old.migrate_fork_launchpad_default());
+        assert_eq!(old.search.style, SearchStyle::Both);
+        assert!(!old.migrate_fork_launchpad_default());
+        assert_eq!(old.search.style, SearchStyle::Both);
+
+        let mut explicit: crate::Config = serde_json::from_str(
+            r#"{"forkLaunchpadDefault":true,"search":{"style":"spotlight"}}"#,
+        )
+        .unwrap();
+        assert!(!explicit.migrate_fork_launchpad_default());
+        assert_eq!(explicit.search.style, SearchStyle::Spotlight);
     }
 
     #[test]

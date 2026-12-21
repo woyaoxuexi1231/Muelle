@@ -375,7 +375,11 @@ fn close_with(dock: HANDLE, window: HWND) {
 /// The saved configuration; `None` if it cannot be read just now.
 fn load(path: &Path) -> Option<Config> {
     match muelle_config::load(path) {
-        Ok(saved) => Some(saved.unwrap_or_default()),
+        Ok(saved) => {
+            let mut config = saved.unwrap_or_default();
+            config.migrate_fork_launchpad_default();
+            Some(config)
+        }
         Err(error) => {
             muelle_shell::log::line(&format!("búsqueda: {error}"));
             None

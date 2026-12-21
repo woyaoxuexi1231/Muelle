@@ -7,8 +7,9 @@ use crate::{
     DockApps, DockAutoHideSpeed, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
     GenieSpeed, ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition,
     IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon,
-    PinnedFolder, PlayerStyle, SearchConfig, StartIcon, UsageGauge, UsageGrouping, WeatherCity,
-    WeatherLocation, WeatherLocationMode, WeatherStyle, WeatherTemperatureUnit, WindowPreviews,
+    PinnedFolder, PlayerStyle, SearchConfig, SearchStyle, StartIcon, UsageGauge, UsageGrouping,
+    WeatherCity, WeatherLocation, WeatherLocationMode, WeatherStyle, WeatherTemperatureUnit,
+    WindowPreviews,
 };
 
 pub const CURRENT_VERSION: u32 = 1;
@@ -309,6 +310,12 @@ pub struct Config {
     pub pinned_folders: Vec<PinnedFolder>,
     /// The search window, opened by its shortcut or the menu bar's button.
     pub search: SearchConfig,
+    /// Internal migration marker for the fork's Launchpad-first Start default.
+    /// Older fork installs saved `style: "spotlight"` on first launch; this
+    /// marker lets one update move them to the custom Start page without
+    /// overriding a later explicit Spotlight choice in Settings.
+    #[serde(default)]
+    pub fork_launchpad_default: bool,
     // Retired switches, whose saved values are ignored: the attention
     // indicator follows Windows' own "Show badges on taskbar apps"; icons
     // always bounce for attention; window previews always have a close
@@ -374,6 +381,20 @@ impl Config {
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(id))
             .and_then(|(_, value)| IconPlate::parse(value))
+    }
+
+    /// Applies the fork's custom-Start default once to configs written by an
+    /// older fork build. Returns true when the config was changed and should
+    /// be saved back.
+    pub fn migrate_fork_launchpad_default(&mut self) -> bool {
+        if self.fork_launchpad_default {
+            return false;
+        }
+        self.fork_launchpad_default = true;
+        if self.search.style == SearchStyle::Spotlight && self.search.enabled {
+            self.search.style = SearchStyle::Both;
+        }
+        true
     }
 
     /// Either policy needs a reveal strip and leaves maximized windows the full work area.
@@ -633,6 +654,7 @@ impl Default for Config {
             shortcuts_folder: None,
             pinned_folders: Vec::new(),
             search: SearchConfig::default(),
+            fork_launchpad_default: true,
         }
     }
 }

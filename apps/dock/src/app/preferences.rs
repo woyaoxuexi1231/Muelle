@@ -31,7 +31,19 @@ pub(super) fn explorer_id() -> String {
 pub(super) fn load_config() -> Config {
     let path = muelle_config::default_path();
     match muelle_config::load(&path) {
-        Ok(Some(config)) => config,
+        Ok(Some(mut config)) => {
+            if config.migrate_fork_launchpad_default() {
+                match muelle_config::update(&path, |saved| {
+                    let mut saved = saved.unwrap_or_else(|| config.clone());
+                    saved.migrate_fork_launchpad_default();
+                    Ok(saved)
+                }) {
+                    Ok(saved) => config = saved,
+                    Err(error) => eprintln!("muelle: {error}"),
+                }
+            }
+            config
+        }
         Ok(None) => {
             let pins = taskbar_pins();
             let config = Config {

@@ -312,18 +312,13 @@ impl App {
         let max_scale = key.max_scale;
         let (gap, padding) = key.density.spacing();
         let edge_padding = indicator_edge_padding(scale, key.indicators);
-        let kinds: Vec<ItemKind> = key.entries.iter().map(|entry| entry.kind).collect();
-        let icon_count = kinds
-            .iter()
-            .filter(|&&kind| kind == ItemKind::Icon)
-            .count();
         let mut metrics = Metrics {
             icon: key.icon_size as f32,
             gap,
             padding,
             ..Metrics::DEFAULT
         }
-        .scaled(scale * super::rendering::sparse_dock_scale(icon_count));
+        .scaled(scale);
         metrics.edge_padding = edge_padding;
         let theme = Theme::new(key.look);
         let px = |logical: f32| (logical * scale).round();
@@ -335,6 +330,7 @@ impl App {
         } else {
             screen_width
         };
+        let kinds: Vec<ItemKind> = key.entries.iter().map(|entry| entry.kind).collect();
         let mut dock = layout(&kinds, &metrics);
         let available = (length_room - 2.0 * px(FLOAT_MARGIN)).max(1.0);
         let spread = if edge.is_vertical() {
