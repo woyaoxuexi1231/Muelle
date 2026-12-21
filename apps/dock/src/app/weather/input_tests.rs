@@ -76,6 +76,7 @@ fn mount(app: &mut App, edge: DockEdge) -> Result<(POINT, POINT)> {
         key: StageKey {
             edge_gap: 8,
             window_gap: 8,
+            fixed_area_height: 0,
             screen,
             edge,
             top_inset: 0,

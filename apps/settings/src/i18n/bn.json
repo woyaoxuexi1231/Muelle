@@ -10,6 +10,8 @@
   "dockMonitorDisconnected": "নির্বাচিত ডিসপ্লে (বিচ্ছিন্ন)",
   "dockEdgeGap": "প্রান্ত থেকে দূরত্ব",
   "dockWindowGap": "উইন্ডো থেকে দূরত্ব",
+  "dockFixedAreaHeight": "Fixed bottom area height",
+  "dockFixedAreaHeightHint": "0 follows the Dock automatically. Set a fixed height to keep the area below the middle stage (including the Dock) still while Dock icons are added or removed.",
   "dock": "ডক",
   "dockDensity": "ব্যবধান",
   "dockDensityCompact": "সংকুচিত",

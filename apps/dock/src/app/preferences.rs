@@ -589,6 +589,7 @@ fn dock_geometry_only(previous: &Config, next: &Config) -> bool {
             dock_density: next.dock_density,
             dock_edge_gap: next.dock_edge_gap,
             dock_window_gap: next.dock_window_gap,
+            dock_fixed_area_height: next.dock_fixed_area_height,
             // The icons' tiles change the Dock's pictures alone (#195, #236).
             icon_tiles: next.icon_tiles,
             icon_tile_colors: next.icon_tile_colors.clone(),

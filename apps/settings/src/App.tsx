@@ -25,6 +25,7 @@ import {
   ICON_TILE_SCALE,
   DOCK_EDGE_GAP,
   DOCK_WINDOW_GAP,
+  DOCK_FIXED_AREA_HEIGHT,
   USAGE_SPACING,
   USAGE_INNER_SPACING,
   MAX_MAGNIFIED_SIZE,
@@ -672,6 +673,15 @@ export function App() {
                   <Slider label={t.dockEdgeGap} value={config.dockEdgeGap ?? 8}
                     min={DOCK_EDGE_GAP.min} max={DOCK_EDGE_GAP.max}
                     onChange={(dockEdgeGap) => update({ dockEdgeGap })} />
+                </Row>
+                <Row label={t.dockFixedAreaHeight} hint={t.dockFixedAreaHeightHint}>
+                  <Slider
+                    label={t.dockFixedAreaHeight}
+                    value={config.dockFixedAreaHeight ?? 0}
+                    min={DOCK_FIXED_AREA_HEIGHT.min}
+                    max={DOCK_FIXED_AREA_HEIGHT.max}
+                    onChange={(dockFixedAreaHeight) => update({ dockFixedAreaHeight })}
+                  />
                 </Row>
                 <Row label={t.size}>
                   <Slider

@@ -158,6 +158,8 @@ export interface Config {
   dockEdgeGap: number;
   /** Space between the dock and maximized windows; 0 lets them touch. */
   dockWindowGap?: number;
+  /** Fixed height of the whole bottom area below the middle stage (including Dock); 0 = auto. */
+  dockFixedAreaHeight?: number;
   dockDensity: DockDensity;
   /** Every app, folder and the Trash on the same rounded tile (#195). */
   iconTiles?: boolean;
@@ -292,6 +294,7 @@ export const ICON_SIZE = { min: 24, max: 96 } as const;
 export const ICON_TILE_SCALE = { min: 75, max: 125, default: 100 } as const;
 export const DOCK_EDGE_GAP = { min: 0, max: 32 } as const;
 export const DOCK_WINDOW_GAP = { min: 0, max: 32 } as const;
+export const DOCK_FIXED_AREA_HEIGHT = { min: 0, max: 240 } as const;
 export const USAGE_SPACING = { min: 0, max: 48 } as const;
 export const USAGE_INNER_SPACING = { min: 0, max: 24 } as const;
 export const MAX_MAGNIFIED_SIZE = 160;

@@ -17,7 +17,7 @@ use windows::{
                 DWM_CLOAKED_SHELL, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
                 DwmGetWindowAttribute,
             },
-            Gdi::ClientToScreen,
+            Gdi::{ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
         },
         Storage::{
             EnhancedStorage::PKEY_AppUserModel_ID, Packaging::Appx::GetApplicationUserModelId,
@@ -328,6 +328,32 @@ fn drop_below(visible: RECT, strip: RECT) -> Option<i32> {
     under.then_some(strip.bottom - visible.top)
 }
 
+/// Whether a window is a borderless layer covering its whole monitor.
+///
+/// WinUI 3 full-screen overlays such as the Snipping Tool capture canvas
+/// (`XamlWindow`) carry `WS_CAPTION` style bits even though they are not app
+/// title bars. Shifting one down by the menu bar strip offsets the entire
+/// capture layer and leaves a duplicate bar at the top.
+fn covers_monitor(whole: RECT, screen: RECT, style: u32) -> bool {
+    style & WS_THICKFRAME.0 == 0
+        && whole.left <= screen.left
+        && whole.top <= screen.top
+        && whole.right >= screen.right
+        && whole.bottom >= screen.bottom
+}
+
+fn full_screen_overlay(window: HWND, whole: RECT, style: u32) -> bool {
+    // SAFETY: Read-only monitor query for a live window handle.
+    let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` is a valid output buffer with its size initialized.
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool()
+        && covers_monitor(whole, info.rcMonitor, style)
+}
+
 /// Moves a window whose title bar sits under the menu bar's `strip` to just
 /// below it, as macOS keeps windows under its menu bar. The bar's reservation
 /// only places maximized windows and those Windows positions itself: an app
@@ -372,6 +398,11 @@ pub fn keep_below(hwnd: isize, strip: RECT) {
     let (Some(drop), Some((whole, _))) = (drop_below(visible, strip), screen_rect(hwnd)) else {
         return;
     };
+    // SAFETY: Read-only style query on a live window handle.
+    let style = unsafe { GetWindowLongW(window, GWL_STYLE) as u32 };
+    if full_screen_overlay(window, whole, style) {
+        return;
+    }
     // SAFETY: Moves another app's window without activating it or changing
     // its size or z-order; asynchronous, so a hung app cannot block the dock.
     unsafe {
@@ -1741,5 +1772,33 @@ mod tests {
         }
         assert!(!request_close_window(0));
         Ok(())
+    }
+
+    #[test]
+    fn full_screen_capture_overlay_is_not_a_titlebar_window() {
+        let screen = RECT {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 1440,
+        };
+        let overlay = RECT {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 1440,
+        };
+        // Snipping Tool's WinUI XamlWindow: WS_CAPTION without WS_THICKFRAME.
+        assert!(covers_monitor(overlay, screen, 0x14C0_0000));
+        // A normal resizable app window at the top must still be moved below.
+        assert!(!covers_monitor(overlay, screen, 0x16CF_0000));
+        // A small caption window is unaffected.
+        let dialog = RECT {
+            left: 200,
+            top: 0,
+            right: 900,
+            bottom: 500,
+        };
+        assert!(!covers_monitor(dialog, screen, 0x14C0_0000));
     }
 }

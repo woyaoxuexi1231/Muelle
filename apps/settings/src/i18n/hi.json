@@ -10,6 +10,8 @@
   "dockMonitorDisconnected": "चुना गया डिस्प्ले (डिस्कनेक्ट)",
   "dockEdgeGap": "किनारे से दूरी",
   "dockWindowGap": "विंडो से दूरी",
+  "dockFixedAreaHeight": "Fixed bottom area height",
+  "dockFixedAreaHeightHint": "0 follows the Dock automatically. Set a fixed height to keep the area below the middle stage (including the Dock) still while Dock icons are added or removed.",
   "dock": "डॉक",
   "dockDensity": "अंतराल",
   "dockDensityCompact": "सघन",

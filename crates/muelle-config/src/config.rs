@@ -3,7 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Appearance, ClockFormat, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE, DOCK_WINDOW_GAP_RANGE,
+    Appearance, ClockFormat, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE, DOCK_FIXED_AREA_RANGE,
+    DOCK_WINDOW_GAP_RANGE,
     DockApps, DockAutoHideSpeed, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
     GenieSpeed, ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition,
     IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon,
@@ -101,6 +102,11 @@ pub struct Config {
     /// Space between the resting dock and maximized windows, in logical
     /// pixels. 0 lets windows touch the dock, as on macOS.
     pub dock_window_gap: u32,
+    /// Fixed height, in logical pixels, of the whole area below the middle
+    /// stage including the Dock. 0 = automatic (follows the live Dock size).
+    /// A fixed value keeps the stage's bottom edge still while the Dock
+    /// redraws or resizes as icons are added or removed.
+    pub dock_fixed_area_height: u32,
     pub dock_density: DockDensity,
     pub dock_auto_hide_speed: DockAutoHideSpeed,
     pub show_start: bool,
@@ -415,6 +421,9 @@ impl Config {
         self.dock_window_gap = self
             .dock_window_gap
             .clamp(DOCK_WINDOW_GAP_RANGE.0, DOCK_WINDOW_GAP_RANGE.1);
+        self.dock_fixed_area_height = self
+            .dock_fixed_area_height
+            .clamp(DOCK_FIXED_AREA_RANGE.0, DOCK_FIXED_AREA_RANGE.1);
         self.dock_monitor = self.dock_monitor.filter(|id| {
             !id.trim().is_empty() && id.len() <= 512 && !id.chars().any(char::is_control)
         });
@@ -566,6 +575,7 @@ impl Default for Config {
             dock_apps: DockApps::All,
             dock_edge_gap: 8,
             dock_window_gap: 8,
+            dock_fixed_area_height: 0,
             magnification: true,
             dock_position: DockPosition::Bottom,
             dock_position_by_display: std::collections::BTreeMap::new(),

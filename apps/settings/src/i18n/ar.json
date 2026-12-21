@@ -10,6 +10,8 @@
   "dockMonitorDisconnected": "الشاشة المحددة (غير متصلة)",
   "dockEdgeGap": "المسافة من الحافة",
   "dockWindowGap": "المسافة من النوافذ",
+  "dockFixedAreaHeight": "Fixed bottom area height",
+  "dockFixedAreaHeightHint": "0 follows the Dock automatically. Set a fixed height to keep the area below the middle stage (including the Dock) still while Dock icons are added or removed.",
   "dock": "Dock",
   "dockDensity": "التباعد",
   "dockDensityCompact": "مضغوط",

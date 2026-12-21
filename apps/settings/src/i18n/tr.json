@@ -10,6 +10,8 @@
   "dockMonitorDisconnected": "Seçilen ekran (bağlı değil)",
   "dockEdgeGap": "Kenara uzaklık",
   "dockWindowGap": "Pencerelere uzaklık",
+  "dockFixedAreaHeight": "Fixed bottom area height",
+  "dockFixedAreaHeightHint": "0 follows the Dock automatically. Set a fixed height to keep the area below the middle stage (including the Dock) still while Dock icons are added or removed.",
   "dock": "Dock",
   "dockDensity": "Aralık",
   "dockDensityCompact": "Sıkışık",

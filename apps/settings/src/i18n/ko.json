@@ -10,6 +10,8 @@
   "dockMonitorDisconnected": "선택한 디스플레이 (연결 끊김)",
   "dockEdgeGap": "화면 가장자리 간격",
   "dockWindowGap": "창과의 간격",
+  "dockFixedAreaHeight": "Fixed bottom area height",
+  "dockFixedAreaHeightHint": "0 follows the Dock automatically. Set a fixed height to keep the area below the middle stage (including the Dock) still while Dock icons are added or removed.",
   "dock": "독 (Dock)",
   "dockDensity": "아이콘 간격",
   "dockDensityCompact": "좁게",

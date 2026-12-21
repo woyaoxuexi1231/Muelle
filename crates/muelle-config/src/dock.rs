@@ -9,6 +9,9 @@ pub const ICON_TILE_SCALE_RANGE: (u32, u32) = (75, 125);
 pub const DEFAULT_ICON_TILE_SCALE: u32 = 100;
 pub const DOCK_EDGE_GAP_RANGE: (u32, u32) = (0, 32);
 pub const DOCK_WINDOW_GAP_RANGE: (u32, u32) = (0, 32);
+/// Fixed height (logical pixels) reserved below the middle stage, including
+/// the Dock area. 0 follows the Dock's live height.
+pub const DOCK_FIXED_AREA_RANGE: (u32, u32) = (0, 240);
 pub const MAX_MAGNIFIED_SIZE: u32 = 160;
 
 /// Pinned apps the user gathered in one dock icon by dropping one on

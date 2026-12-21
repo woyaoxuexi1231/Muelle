@@ -144,6 +144,24 @@ pub(super) fn indicator_edge_padding(scale: f32, indicators: bool) -> f32 {
     }
 }
 
+/// Height reserved at the screen edge for the Dock. A fixed bottom area keeps
+/// the middle stage's bottom edge still even when the Dock changes height
+/// while icons are added/removed; it never goes below what the Dock itself
+/// needs, so the Dock can never overlap the stage.
+pub(super) fn dock_strip_height(
+    edge: DockEdge,
+    auto_strip: i32,
+    fixed_area_height: u32,
+    scale: f32,
+) -> i32 {
+    let requested = if edge == DockEdge::Bottom && fixed_area_height > 0 {
+        ((fixed_area_height as f32) * scale).round() as i32
+    } else {
+        auto_strip
+    };
+    requested.max(auto_strip)
+}
+
 /// One geometry source for every edge; the gap is already DPI-scaled by the caller.
 pub(super) fn dock_origin(
     screen: RECT,
@@ -350,6 +368,7 @@ impl App {
         let key = StageKey {
             edge_gap: self.config.dock_edge_gap,
             window_gap: self.config.dock_window_gap,
+            fixed_area_height: self.config.dock_fixed_area_height,
             screen: monitor.screen,
             edge,
             top_inset: self.menu_bar_inset(monitor.screen, edge),
@@ -496,7 +515,8 @@ impl App {
         let strip = if self.config.hides_automatically() {
             0
         } else {
-            (dock.height + margin + px(key.window_gap as f32)) as i32
+            let auto_strip = (dock.height + margin + px(key.window_gap as f32)) as i32;
+            dock_strip_height(edge, auto_strip, key.fixed_area_height, scale)
         };
         // The resting dock's box on screen: across the edge it is as deep as
         // the layout is tall.
@@ -1223,5 +1243,25 @@ mod separator_tests {
             600.0,
             120.0
         ));
+    }
+}
+
+#[cfg(test)]
+mod dock_strip_tests {
+    use muelle_core::frame::DockEdge;
+
+    use super::dock_strip_height;
+
+    #[test]
+    fn fixed_bottom_area_holds_height_but_never_undercuts_the_dock() {
+        assert_eq!(dock_strip_height(DockEdge::Bottom, 100, 0, 1.0), 100);
+        assert_eq!(dock_strip_height(DockEdge::Bottom, 100, 120, 1.0), 120);
+        // A value smaller than the live Dock is clamped up so they never overlap.
+        assert_eq!(dock_strip_height(DockEdge::Bottom, 100, 80, 1.0), 100);
+        // Fixed value is logical pixels.
+        assert_eq!(dock_strip_height(DockEdge::Bottom, 100, 80, 1.5), 120);
+        // Only the bottom edge uses the fixed bottom-area setting.
+        assert_eq!(dock_strip_height(DockEdge::Left, 100, 120, 1.0), 100);
+        assert_eq!(dock_strip_height(DockEdge::Right, 100, 120, 1.0), 100);
     }
 }

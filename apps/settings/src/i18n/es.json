@@ -10,6 +10,8 @@
   "dockMonitorDisconnected": "Pantalla elegida (desconectada)",
   "dockEdgeGap": "Distancia al borde",
   "dockWindowGap": "Distancia a las ventanas",
+  "dockFixedAreaHeight": "Fixed bottom area height",
+  "dockFixedAreaHeightHint": "0 follows the Dock automatically. Set a fixed height to keep the area below the middle stage (including the Dock) still while Dock icons are added or removed.",
   "dock": "Dock",
   "dockDensity": "Espaciado",
   "dockDensityCompact": "Compacto",

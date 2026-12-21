@@ -10,6 +10,8 @@
   "dockMonitorDisconnected": "所选显示器（已断开）",
   "dockEdgeGap": "距屏幕边缘",
   "dockWindowGap": "与窗口的距离",
+  "dockFixedAreaHeight": "底部区域固定高度",
+  "dockFixedAreaHeightHint": "0 为自动跟随 Dock；设置固定高度后，中间窗口下方整个区域（含 Dock）高度不再随 Dock 图标增减、重绘而变化，窗口不会抖动。",
   "dock": "程序坞",
   "dockDensity": "间距",
   "dockDensityCompact": "紧凑",

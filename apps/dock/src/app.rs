@@ -710,6 +710,7 @@ struct Bounce {
 struct StageKey {
     edge_gap: u32,
     window_gap: u32,
+    fixed_area_height: u32,
     screen: RECT,
     /// The screen edge the dock sits on.
     edge: DockEdge,

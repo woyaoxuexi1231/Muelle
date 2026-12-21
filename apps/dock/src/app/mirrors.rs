@@ -282,6 +282,7 @@ impl App {
         let key = StageKey {
             edge_gap: self.config.dock_edge_gap,
             window_gap: self.config.dock_window_gap,
+            fixed_area_height: self.config.dock_fixed_area_height,
             screen: monitor.screen,
             edge,
             top_inset: self.menu_bar_inset(monitor.screen, edge),
@@ -369,7 +370,8 @@ impl App {
         let strip = if self.config.hides_automatically() {
             0
         } else {
-            (dock.height + margin + px(key.window_gap as f32)) as i32
+            let auto_strip = (dock.height + margin + px(key.window_gap as f32)) as i32;
+            super::rendering::dock_strip_height(edge, auto_strip, key.fixed_area_height, scale)
         };
         let (box_width, box_height) = if edge.is_vertical() {
             (dock.height, dock.width)
