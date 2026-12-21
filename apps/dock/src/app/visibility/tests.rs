@@ -149,6 +149,7 @@ impl Fixture {
             preview: None,
             group_view: None,
             group_was_open: None,
+            pending_click: None,
             folder_stack: None,
             folder_stack_was_open: None,
             ghost: None,

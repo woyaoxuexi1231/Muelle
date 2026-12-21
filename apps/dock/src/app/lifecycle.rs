@@ -258,13 +258,11 @@ pub fn run() -> Result<()> {
             ..Default::default()
         });
 
-        // Keep the input window non-activating: clicks are delivered with
-        // MA_NOACTIVATE, so they never steal focus or raise this invisible
-        // window above the Dock's own composition, and one click still reaches
-        // on_press/on_release on the first try. Raising the target app is done
-        // by `launcher::bring_to_front` (foreground rights from that click,
-        // plus the AttachThreadInput fallback for foreground-lock cases).
-        let base = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        // Activatable so WM_MOUSEACTIVATE -> MA_ACTIVATE can make Muelle
+        // foreground for this click; `WM_ACTIVATE` then immediately performs
+        // the armed app activate/minimize action (one click, no focus lost).
+        // WS_EX_TOOLWINDOW keeps it out of the taskbar and Alt+Tab.
+        let base = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
         let input = CreateWindowExW(
             base | WINDOW_EX_STYLE::default(),
             class,
@@ -389,6 +387,7 @@ pub fn run() -> Result<()> {
             preview: None,
             group_view: None,
             group_was_open: None,
+            pending_click: None,
             folder_stack: None,
             folder_stack_was_open: None,
             ghost: None,

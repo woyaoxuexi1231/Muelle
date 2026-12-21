@@ -661,6 +661,23 @@ struct Press {
     escape_down: bool,
 }
 
+/// Action armed by WM_MOUSEACTIVATE when the click must activate the Dock's
+/// input window. Activating that window makes Muelle the foreground process,
+/// so the action can raise (or minimize) the clicked app without Windows'
+/// foreground lock eating the first click.
+enum PendingAction {
+    App(String),
+    Window(isize),
+}
+
+struct PendingClick {
+    action: PendingAction,
+    /// Foreground window BEFORE the Dock input window was activated; needed
+    /// to keep "click active app = minimize/cycle" semantics.
+    foreground: isize,
+    at: Instant,
+}
+
 struct Dragging {
     id: String,
     point: POINT,
@@ -1198,6 +1215,9 @@ pub(crate) struct App {
     /// The group whose view a press on the dock closed: releasing on that
     /// group then leaves it closed rather than opening it again.
     group_was_open: Option<String>,
+    /// App/window click armed in WM_MOUSEACTIVATE, executed once the input
+    /// window receives WM_ACTIVATE (so one physical click is enough).
+    pending_click: Option<PendingClick>,
     /// A pinned folder's contents unfolded as a grid or fan (issue #176).
     folder_stack: Option<FolderStackView>,
     /// The pinned folder whose stack a press on the dock closed.
