@@ -229,7 +229,7 @@ pub async fn import_settings(text: String) -> Result<muelle_config::Config, Stri
 /// The report as text, for the front end to put on the clipboard.
 #[tauri::command]
 pub async fn diagnostics(app: tauri::AppHandle) -> Result<String, String> {
-    let version = app.package_info().version.to_string();
+    let version = env!("CARGO_PKG_VERSION").to_string();
     tauri::async_runtime::spawn_blocking(move || report(&version))
         .await
         .map_err(|error| error.to_string())

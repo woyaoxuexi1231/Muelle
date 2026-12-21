@@ -28,6 +28,13 @@ fn dock_exe() -> io::Result<PathBuf> {
     Ok(env::current_exe()?.with_file_name("muelle.exe"))
 }
 
+/// Full compile-time version including fork/timestamp build metadata.
+/// Tauri's `getVersion` parses it as SemVer and drops the `+...` suffix.
+#[tauri::command]
+fn app_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
 #[tauri::command]
 fn get_config() -> Config {
     muelle_config::load(&muelle_config::default_path())
@@ -494,6 +501,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            app_version,
             get_config,
             log_frontend_error,
             navigation::settings_target,

@@ -1,4 +1,4 @@
-import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -200,7 +200,7 @@ export function App() {
     };
     initialSection().then(openSection).catch(() => { });
     const shown = listen<string>("show-section", ({ payload }) => openSection(payload));
-    getVersion()
+    invoke<string>("app_version")
       .then((current) => alive && setVersion(current))
       .catch(logError("version"));
     const progress = listen<ProgressEvent>("update-progress", ({ payload }) => {
