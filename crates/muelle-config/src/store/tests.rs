@@ -46,9 +46,9 @@ fn settings_patch_keeps_dock_edits_made_since_opening() -> Result<(), ConfigErro
 }
 
 #[test]
-fn accessory_monitoring_is_opt_in_and_its_preference_round_trips() -> Result<(), ConfigError> {
+fn accessory_monitoring_is_on_by_default_and_its_preference_round_trips() -> Result<(), ConfigError> {
     let path = scratch("accessory-monitoring");
-    assert!(!Config::default().accessory_battery);
+    assert!(Config::default().accessory_battery);
     for enabled in [true, false] {
         let saved = update_preferences(
             &path,
@@ -241,6 +241,7 @@ fn load_fills_missing_fields_and_preserves_legacy_visibility() {
         load(&path).ok(),
         Some(Some(Config {
             smart_hide: false,
+            fork_launchpad_default: false,
             ..Config::default()
         }))
     );
@@ -253,13 +254,17 @@ fn load_should_give_older_files_the_new_behavior_defaults() {
     fs::write(&path, r#"{"version":1,"iconSize":56}"#).ok();
     let config = load(&path).ok().flatten().unwrap_or_default();
     assert_eq!(config.icon_size, 56);
-    assert!(config.show_indicators && config.show_recents && config.bounce_on_open);
+    assert!(config.show_indicators && !config.show_recents && config.bounce_on_open);
     assert!(config.check_updates);
     // Files from before automatic updates get them, like new installs.
     assert!(config.auto_update);
     assert!(config.ai_usage);
     assert!(config.menu_bar_music);
-    assert!(!config.accessory_battery);
+    assert!(config.accessory_battery);
+    assert!(!config.weather && !config.genie && !config.mascot);
+    assert!(config.menu_bar_notifications && config.menu_bar_system_monitor);
+    assert_eq!(config.menu_bar_island_style, crate::IslandStyle::Bubble);
+    assert_eq!(config.menu_bar_island_position, crate::IslandPosition::Center);
     assert!(!config.show_minimized);
     assert!(config.jump_lists);
 }

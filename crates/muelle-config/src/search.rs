@@ -525,7 +525,7 @@ mod tests {
         assert_eq!(
             legacy,
             SearchConfig {
-                style: SearchStyle::Spotlight,
+                style: SearchStyle::Both,
                 ..SearchConfig::default()
             }
         );

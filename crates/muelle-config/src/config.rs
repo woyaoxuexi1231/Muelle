@@ -119,7 +119,7 @@ pub struct Config {
     pub show_downloads: bool,
     /// Keep Explorer pinned; otherwise it appears only while its windows are open.
     pub pin_explorer: bool,
-    /// Genie effect when minimizing. On by default; while enabled, the dock
+    /// Genie effect when minimizing. Off by default; while enabled, the dock
     /// turns off the system's own window transitions (see plan, "Efecto genio").
     pub genie: bool,
     /// How long the genie takes (issue #27). `Normal` is the original speed.
@@ -169,7 +169,7 @@ pub struct Config {
     /// Expand the music or AI usage island automatically on pointer hover.
     pub menu_bar_island_hover_expand: bool,
     /// A bell at the right end of the menu bar that opens the Windows
-    /// notification center (issue #55). Off by default, so the bar looks as
+    /// notification center (issue #55). On by default.
     /// it always did; the clock opens notifications either way unless
     /// `menu_bar_clock_target` says otherwise.
     pub menu_bar_notifications: bool,
@@ -177,7 +177,7 @@ pub struct Config {
     /// (e.g. the Clock app or a calendar). `None` keeps the notification
     /// center and calendar, as on the Windows taskbar.
     pub menu_bar_clock_target: Option<String>,
-    /// CPU, memory and network speed in the menu bar (issue #64). Off by
+    /// CPU, memory and network speed in the menu bar (issue #64). On by
     /// default: off, nothing is sampled; on, every 2 s only while the bar
     /// is on screen.
     pub menu_bar_system_monitor: bool,
@@ -245,9 +245,9 @@ pub struct Config {
     /// be dragged into another app later. Emptied when the dock quits. Off by
     /// default: it shows nothing until it is enabled and a file is dropped.
     pub menu_bar_shelf: bool,
-    /// Opt-in peripheral monitoring. Off means no accessory reader or queries.
+    /// Peripheral monitoring. Off means no accessory reader or queries.
     pub accessory_battery: bool,
-    /// Weather card; enabled by default.
+    /// Weather card; disabled by default.
     pub weather: bool,
     /// A shorter weather card along the bottom: the degrees and the sky,
     /// without the place and the conditions (issue #198). A side Dock always
@@ -565,7 +565,7 @@ impl Default for Config {
             recent: Vec::new(),
             taskbar_pins: None,
             auto_hide: false,
-            smart_hide: true,
+            smart_hide: false,
             icon_size: 48,
             icon_tiles: false,
             icon_tile_style: IconTileStyle::Light,
@@ -591,7 +591,7 @@ impl Default for Config {
             show_downloads: true,
             pin_explorer: true,
             magnified_size: 77,
-            genie: true,
+            genie: false,
             genie_speed: GenieSpeed::Fast,
             show_minimized: false,
             show_other_workspaces: false,
@@ -606,15 +606,15 @@ impl Default for Config {
             menu_bar_music_visualizer: true,
             menu_bar_local_music: true,
             menu_bar_music_folder: None,
-            menu_bar_island_style: IslandStyle::Notch,
+            menu_bar_island_style: IslandStyle::Bubble,
             menu_bar_island_hover_expand: false,
-            menu_bar_notifications: false,
-            menu_bar_system_monitor: false,
+            menu_bar_notifications: true,
+            menu_bar_system_monitor: true,
             menu_bar_all_displays: true,
             menu_bar_dim_inactive: false,
             menu_bar_window_tint: false,
             menu_bar_island: true,
-            menu_bar_island_position: IslandPosition::Auto,
+            menu_bar_island_position: IslandPosition::Center,
             menu_bar_usage_separate: false,
             menu_bar_usage_position: IslandPosition::Auto,
             menu_bar_usage_grouping: UsageGrouping::Together,
@@ -640,8 +640,8 @@ impl Default for Config {
             menu_bar_circle_extra_actions: false,
             menu_bar_icon: MenuBarIcon::Windows,
             menu_bar_icon_file: None,
-            accessory_battery: false,
-            weather: true,
+            accessory_battery: true,
+            weather: false,
             weather_compact: false,
             weather_style: WeatherStyle::Sky,
             dock_clock: false,
@@ -652,11 +652,11 @@ impl Default for Config {
             weather_location_mode: WeatherLocationMode::Auto,
             weather_city: None,
             show_indicators: true,
-            show_recents: true,
+            show_recents: false,
             separate_pinned: true,
             bounce_on_open: true,
             dock_shimmer: true,
-            mascot: true,
+            mascot: false,
             mascot_character: MascotCharacter::Santa,
             mascot_always_visible: true,
             mascot_break_reminder: false,

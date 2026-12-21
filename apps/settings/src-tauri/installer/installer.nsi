@@ -280,13 +280,14 @@ Function PageReinstall
     Abort
   ${EndIf}
 
-  ; Skip showing the page if passive
+  ; Skip showing the page if passive or updating
   ;
   ; Note that we don't call this earlier at the beginning
   ; of this function because we need to populate some variables
   ; related to current installed version if detected and whether
   ; we are downgrading or not.
   ${If} $PassiveMode = 1
+  ${OrIf} $UpdateMode = 1
     Call PageLeaveReinstall
   ${Else}
     nsDialogs::Create 1018
@@ -513,9 +514,12 @@ LangString choowHowToInstall 0 ""
 {{/each}}
 
 Function .onInit
-  ; Muelle: always passive. Installing is a single double-click: no wizard
-  ; pages, only a progress window.
-  StrCpy $PassiveMode 1
+  ; Muelle: normal installs use the step-by-step wizard. Unattended
+  ; installs (/P), silent (/S) and updates (/UPDATE) still skip the pages.
+  ${GetOptions} $CMDLINE "/P" $PassiveMode
+  ${IfNot} ${Errors}
+    StrCpy $PassiveMode 1
+  ${EndIf}
 
   ${GetOptions} $CMDLINE "/NS" $NoShortcutMode
   ${IfNot} ${Errors}
@@ -810,13 +814,8 @@ Function .onInstSuccess
       Return
     ${EndIf}
   ${EndIf}
-  ; A first interactive install introduces Settings. Silent installs and
-  ; upgrades keep the existing launch behavior.
-  ${If} $MuelleFirstInstall = 1
-  ${AndIf} $UpdateMode <> 1
-  ${AndIfNot} ${Silent}
-    Call RunMainBinary
-  ${EndIf}
+  ; The Finish page's "Run" checkbox starts Muelle Settings for interactive
+  ; installs. Silent and passive installs only launch when /R is requested.
 FunctionEnd
 
 Function un.onInit
@@ -971,10 +970,16 @@ Function Skip
 FunctionEnd
 
 Function SkipIfPassive
-  ${IfThen} $PassiveMode = 1  ${|} Abort ${|}
+  ${If} $PassiveMode = 1
+  ${OrIf} $UpdateMode = 1
+    Abort
+  ${EndIf}
 FunctionEnd
 Function un.SkipIfPassive
-  ${IfThen} $PassiveMode = 1  ${|} Abort ${|}
+  ${If} $PassiveMode = 1
+  ${OrIf} $UpdateMode = 1
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Function CreateOrUpdateStartMenuShortcut

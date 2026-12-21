@@ -82,10 +82,10 @@ fn other_workspaces_are_opt_in_and_preserved_when_saving() -> Result<(), serde_j
 }
 
 #[test]
-fn new_installs_use_intelligent_hiding_and_existing_modes_are_preserved()
+fn new_installs_keep_the_dock_visible_and_existing_modes_are_preserved()
 -> Result<(), serde_json::Error> {
     let fresh = Config::default();
-    assert!(!fresh.auto_hide && fresh.smart_hide);
+    assert!(!fresh.auto_hide && !fresh.smart_hide);
     let round_trip: Config = serde_json::from_str(&serde_json::to_string(&fresh)?)?;
     assert_eq!(round_trip, fresh);
     for (json, auto, smart) in [
@@ -223,10 +223,10 @@ fn the_menu_bar_stays_visible_unless_another_mode_is_chosen() -> Result<(), serd
 }
 
 #[test]
-fn santa_is_enabled_by_default_without_replacing_saved_mascot_choices()
+fn santa_is_off_by_default_without_replacing_saved_mascot_choices()
 -> Result<(), serde_json::Error> {
     assert_eq!(Config::default().mascot_character, MascotCharacter::Santa);
-    assert!(Config::default().mascot);
+    assert!(!Config::default().mascot);
     assert!(!Config::default().mascot_break_reminder);
     let saved: Config = serde_json::from_str(r#"{"mascot":false,"mascotCharacter":"crab"}"#)?;
     assert!(!saved.mascot);
@@ -289,12 +289,12 @@ fn the_menu_bar_is_on_every_display_unless_turned_off() -> Result<(), serde_json
 }
 
 #[test]
-fn the_system_monitor_is_off_unless_chosen() -> Result<(), serde_json::Error> {
-    assert!(!Config::default().menu_bar_system_monitor);
+fn the_system_monitor_is_on_by_default_and_preserves_saved_choice() -> Result<(), serde_json::Error> {
+    assert!(Config::default().menu_bar_system_monitor);
     let older: Config = serde_json::from_str("{}")?;
-    assert!(!older.menu_bar_system_monitor);
-    let chosen: Config = serde_json::from_str(r#"{"menuBarSystemMonitor":true}"#)?;
-    assert!(chosen.menu_bar_system_monitor);
+    assert!(older.menu_bar_system_monitor);
+    let chosen: Config = serde_json::from_str(r#"{"menuBarSystemMonitor":false}"#)?;
+    assert!(!chosen.menu_bar_system_monitor);
     Ok(())
 }
 
@@ -321,10 +321,12 @@ fn the_local_music_player_is_always_shown_by_default_and_preserves_saved_choice(
 }
 
 #[test]
-fn the_clock_opens_notifications_and_the_bell_is_off_unless_chosen() -> Result<(), serde_json::Error>
+fn the_clock_opens_notifications_and_the_bell_is_on_by_default() -> Result<(), serde_json::Error>
 {
     let older: Config = serde_json::from_str(r#"{"iconSize":56}"#)?;
-    assert!(!older.menu_bar_notifications);
+    assert!(older.menu_bar_notifications);
+    let off: Config = serde_json::from_str(r#"{"menuBarNotifications":false}"#)?;
+    assert!(!off.menu_bar_notifications);
     assert_eq!(older.menu_bar_clock_target, None);
     let chosen: Config = serde_json::from_str(
         r#"{"menuBarNotifications":true,"menuBarClockTarget":"C:\\Apps\\Calendar.lnk"}"#,
@@ -547,8 +549,8 @@ fn missing_icon_tile_scale_in_old_config_defaults_to_100() -> Result<(), serde_j
 }
 
 #[test]
-fn genie_should_be_on_by_default() {
-    assert!(Config::default().genie);
+fn genie_should_be_off_by_default() {
+    assert!(!Config::default().genie);
     assert_eq!(Config::default().genie_speed, GenieSpeed::Fast);
 }
 
@@ -630,15 +632,16 @@ fn dock_clock_is_off_and_cards_keep_their_dragged_order() {
         read(r#"{"weatherStyle":"neon"}"#).weather_style,
         WeatherStyle::Sky
     );
-    assert_eq!(read("{}").dock_widgets(), [Weather]);
+    assert_eq!(read("{}").dock_widgets(), []);
+    assert_eq!(read(r#"{"weather":true}"#).dock_widgets(), [Weather]);
     assert_eq!(
-        read(r#"{"dockClock":true}"#).dock_widgets(),
+        read(r#"{"weather":true,"dockClock":true}"#).dock_widgets(),
         [Clock, Weather]
     );
-    let dragged = r#"{"dockClock":true,"dockWidgetOrder":["weather","clock"]}"#;
+    let dragged = r#"{"weather":true,"dockClock":true,"dockWidgetOrder":["weather","clock"]}"#;
     assert_eq!(read(dragged).dock_widgets(), [Weather, Clock]);
     // Unknown, repeated and missing cards.
-    let odd = r#"{"dockClock":true,"dockWidgetOrder":["radar","weather","weather"]}"#;
+    let odd = r#"{"weather":true,"dockClock":true,"dockWidgetOrder":["radar","weather","weather"]}"#;
     assert_eq!(read(odd).dock_widgets(), [Clock, Weather]);
     let hidden = r#"{"weather":false,"dockClock":true,"dockWidgetOrder":["weather","clock"]}"#;
     assert_eq!(read(hidden).dock_widgets(), [Clock]);
