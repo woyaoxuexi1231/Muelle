@@ -1738,7 +1738,14 @@ fn activate_with(windows: &[isize], request_focus: impl FnOnce(HWND) -> bool) {
 /// this request; synthetic mouse input must not force it back.
 unsafe fn bring_to_front(hwnd: HWND) -> bool {
     // SAFETY: Calls on another window; they fail without effect if it is gone.
-    unsafe { SetForegroundWindow(hwnd).as_bool() }
+    if unsafe { SetForegroundWindow(hwnd).as_bool() } {
+        return true;
+    }
+    // Foreground lock can refuse SetForegroundWindow after remote sessions,
+    // shell restarts or when another app owns the lock. SwitchToThisWindow is
+    // the same path Alt+Tab uses and still raises the requested window.
+    unsafe { SwitchToThisWindow(hwnd, true) };
+    unsafe { GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd).as_bool() }
 }
 
 /// Stack peers beneath the confirmed foreground window, never above it.

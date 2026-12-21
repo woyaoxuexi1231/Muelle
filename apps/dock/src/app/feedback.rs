@@ -190,6 +190,7 @@ pub(super) fn query_bin_in_background() {
                     if !BIN_QUERY.needs_another_pass() {
                         break;
                     }
+                    std::thread::sleep(std::time::Duration::from_millis(120));
                 }
                 if com.is_ok() {
                     CoUninitialize();

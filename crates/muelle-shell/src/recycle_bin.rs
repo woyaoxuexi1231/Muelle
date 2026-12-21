@@ -111,6 +111,50 @@ fn parse_icon_location(text: &str) -> Option<(String, i32)> {
 
 #[must_use]
 pub fn has_items() -> bool {
+    // Fast path: a non-empty bin has $I* metadata files in its per-user
+    // $Recycle.Bin folder. SHQueryRecycleBinW walks every entry and can take
+    // seconds (and keep rescanning) when the bin contains tens of thousands
+    // of files, so only fall back to it if no folder could be inspected.
+    use std::fs;
+    use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+    use windows::core::PCWSTR;
+    let mask = unsafe { GetLogicalDrives() };
+    let mut inspected = false;
+    for i in 0..26u32 {
+        if mask & (1 << i) == 0 {
+            continue;
+        }
+        let root = format!("{}:\\", (b'A' + i as u8) as char);
+        let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
+        let kind = unsafe { GetDriveTypeW(PCWSTR(wide.as_ptr())) };
+        // DRIVE_REMOVABLE = 2, DRIVE_FIXED = 3
+        if kind != 2 && kind != 3 {
+            continue;
+        }
+        let bin = std::path::Path::new(&root).join("$Recycle.Bin");
+        let Ok(entries) = fs::read_dir(bin) else {
+            continue;
+        };
+        inspected = true;
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let Ok(inner) = fs::read_dir(entry.path()) else {
+                continue;
+            };
+            if inner.flatten().any(|file| {
+                file.file_name()
+                    .to_string_lossy()
+                    .starts_with("$I")
+            }) {
+                return true;
+            }
+        }
+    }
+    if inspected {
+        return false;
+    }
     let mut info = SHQUERYRBINFO {
         cbSize: size_of::<SHQUERYRBINFO>() as u32,
         ..Default::default()
