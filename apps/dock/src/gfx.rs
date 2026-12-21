@@ -88,6 +88,8 @@ use windows::{
                 DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
                 DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
                 DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory,
+                IDWriteFactory3, IDWriteFactory5, IDWriteFontCollection,
+                IDWriteFontCollection1, IDWriteFontFileLoader, IDWriteInMemoryFontFileLoader,
                 IDWriteTextFormat, IDWriteTextLayout,
             },
             Dxgi::{Common::DXGI_FORMAT_B8G8R8A8_UNORM, IDXGIDevice},
@@ -182,6 +184,13 @@ pub struct Gfx {
     // Surfaces depend on this device, so it must outlive them.
     _d2d: ID2D1Device,
     dwrite: IDWriteFactory,
+    /// Bundled HarmonyOS Sans SC weights loaded as an in-memory DirectWrite
+    /// collection, so the fork's UI font works on machines without it
+    /// installed. `None` falls back to Segoe UI.
+    font_collection: Option<IDWriteFontCollection>,
+    /// Keeps the in-memory loader (and its font file references) alive while
+    /// the collection above is in use.
+    _font_loader: Option<IDWriteInMemoryFontFileLoader>,
     on_error: Option<fn(&anyhow::Error)>,
 }
 
@@ -231,15 +240,20 @@ impl Gfx {
                 .context("inicio gráfico: asociar Direct2D al compositor")?;
             (d3d, d2d, graphics)
         };
+        let dwrite: IDWriteFactory = unsafe {
+            DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)
+                .context("inicio gráfico: crear DirectWrite")?
+        };
+        let bundled_fonts = load_bundled_fonts(&dwrite);
+        BUNDLED_HARMONY_FONT.store(bundled_fonts.is_some(), std::sync::atomic::Ordering::Relaxed);
         Ok(Self {
             compositor,
             graphics,
             d3d,
             _d2d: d2d,
-            dwrite: unsafe {
-                DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)
-                    .context("inicio gráfico: crear DirectWrite")?
-            },
+            dwrite: dwrite.clone(),
+            font_collection: bundled_fonts.as_ref().map(|(collection, _)| collection.clone()),
+            _font_loader: bundled_fonts.map(|(_, loader)| loader),
             on_error: None,
         })
     }
@@ -616,7 +630,7 @@ impl Gfx {
         let (layout, metrics) = unsafe {
             let format = self.dwrite.CreateTextFormat(
                 text_font(),
-                None,
+                self.font_collection.as_ref(),
                 DWRITE_FONT_WEIGHT_MEDIUM,
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
@@ -863,7 +877,7 @@ impl Gfx {
         unsafe {
             let format = self.dwrite.CreateTextFormat(
                 text_font(),
-                None,
+                self.font_collection.as_ref(),
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
@@ -899,7 +913,7 @@ impl Gfx {
         let (layout, metrics) = unsafe {
             let format = self.dwrite.CreateTextFormat(
                 text_font(),
-                None,
+                self.font_collection.as_ref(),
                 DWRITE_FONT_WEIGHT_MEDIUM,
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
@@ -968,7 +982,7 @@ impl Gfx {
         let layout = unsafe {
             let format = self.dwrite.CreateTextFormat(
                 text_font(),
-                None,
+                self.font_collection.as_ref(),
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
@@ -1159,7 +1173,7 @@ impl Gfx {
         let (layout, origin) = unsafe {
             let format = self.dwrite.CreateTextFormat(
                 text_font(),
-                None,
+                self.font_collection.as_ref(),
                 DWRITE_FONT_WEIGHT_NORMAL,
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
@@ -1254,7 +1268,7 @@ impl Gfx {
         let (layout, metrics) = unsafe {
             let format = self.dwrite.CreateTextFormat(
                 text_font(),
-                None,
+                self.font_collection.as_ref(),
                 DWRITE_FONT_WEIGHT_NORMAL,
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
@@ -1386,7 +1400,7 @@ impl Gfx {
         let (layout, metrics) = unsafe {
             let format = self.dwrite.CreateTextFormat(
                 text_font(),
-                None,
+                self.font_collection.as_ref(),
                 weight,
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
@@ -1931,12 +1945,65 @@ fn draw_image_in(
     Ok(())
 }
 
-/// The interface font: HarmonyOS Sans SC when installed (the fork's UI font),
-/// falling back to Segoe UI Variable Text / Segoe UI on machines without it.
+/// Whether the bundled HarmonyOS Sans SC collection loaded successfully.
+static BUNDLED_HARMONY_FONT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Loads the bundled HarmonyOS Sans SC weights as a DirectWrite in-memory
+/// custom font collection. This keeps the fork's UI typography identical on
+/// every machine; nothing needs the font installed in Windows.
+fn load_bundled_fonts(
+    dwrite: &IDWriteFactory,
+) -> Option<(IDWriteFontCollection, IDWriteInMemoryFontFileLoader)> {
+    const REGULAR: &[u8] =
+        include_bytes!("../../../assets/fonts/HarmonyOS_SansSC_Regular.ttf");
+    const MEDIUM: &[u8] =
+        include_bytes!("../../../assets/fonts/HarmonyOS_SansSC_Medium.ttf");
+    const SEMIBOLD: &[u8] =
+        include_bytes!("../../../assets/fonts/HarmonyOS_SansSC_Semibold.ttf");
+    // SAFETY: The slices are static bundled files kept alive for the process;
+    // all COM objects are released or stored by the caller.
+    unsafe {
+        let factory5: IDWriteFactory5 = dwrite.cast().ok()?;
+        let loader = factory5.CreateInMemoryFontFileLoader().ok()?;
+        let registered: IDWriteFontFileLoader = loader.cast().ok()?;
+        dwrite.RegisterFontFileLoader(&registered).ok()?;
+        let builder = factory5.CreateFontSetBuilder().ok()?;
+        for bytes in [REGULAR, MEDIUM, SEMIBOLD] {
+            let file = loader
+                .CreateInMemoryFontFileReference(
+                    dwrite,
+                    bytes.as_ptr().cast(),
+                    u32::try_from(bytes.len()).ok()?,
+                    None::<&windows::core::IUnknown>,
+                )
+                .ok()?;
+            builder.AddFontFile(&file).ok()?;
+        }
+        let set = builder.CreateFontSet().ok()?;
+        let factory3: IDWriteFactory3 = dwrite.cast().ok()?;
+        let collection: IDWriteFontCollection1 =
+            factory3.CreateFontCollectionFromFontSet(&set).ok()?;
+        let mut index = 0u32;
+        let mut exists = BOOL::default();
+        collection
+            .FindFamilyName(w!("HarmonyOS Sans SC"), &mut index, &mut exists)
+            .ok()?;
+        if !exists.as_bool() {
+            return None;
+        }
+        let collection: IDWriteFontCollection = collection.cast().ok()?;
+        Some((collection, loader))
+    }
+}
+
+/// The interface font: HarmonyOS Sans SC bundled with the app (the fork's UI
+/// font). Falls back to an installed copy or Segoe UI only if DirectWrite
+/// cannot create the in-memory collection.
 fn text_font() -> windows::core::PCWSTR {
-    use std::sync::OnceLock;
-    static HARMONY: OnceLock<bool> = OnceLock::new();
-    let harmony = *HARMONY.get_or_init(|| {
+    static HARMONY_INSTALLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let bundled = BUNDLED_HARMONY_FONT.load(std::sync::atomic::Ordering::Relaxed);
+    let installed = *HARMONY_INSTALLED.get_or_init(|| {
         let local = std::env::var_os("LOCALAPPDATA")
             .map(std::path::PathBuf::from)
             .map(|dir| dir.join(r"Microsoft\Windows\Fonts\HarmonyOS_SansSC_Regular.ttf"));
@@ -1945,12 +2012,35 @@ fn text_font() -> windows::core::PCWSTR {
             .map(|dir| dir.join(r"Fonts\HarmonyOS_SansSC_Regular.ttf"));
         local.is_some_and(|path| path.is_file()) || windir.is_some_and(|path| path.is_file())
     });
-    if harmony {
+    if bundled || installed {
         w!("HarmonyOS Sans SC")
     } else if muelle_shell::system::is_windows_11() {
         w!("Segoe UI Variable Text")
     } else {
         w!("Segoe UI")
+    }
+}
+
+#[cfg(test)]
+mod bundled_font_tests {
+    use super::*;
+
+    #[test]
+    fn bundled_font_collection_only_contains_harmony_family() {
+        let dwrite = unsafe {
+            DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("create DirectWrite factory")
+        };
+        let (collection, _loader) = load_bundled_fonts(&dwrite).expect("load bundled fonts");
+        let mut index = 0u32;
+        let mut exists = BOOL::default();
+        unsafe {
+            collection
+                .FindFamilyName(w!("HarmonyOS Sans SC"), &mut index, &mut exists)
+                .expect("find HarmonyOS Sans SC");
+        }
+        assert!(exists.as_bool(), "bundled family missing");
+        let families = unsafe { collection.GetFontFamilyCount() };
+        assert_eq!(families, 1, "custom collection should only hold bundled family, got {families}");
     }
 }
 
@@ -2168,7 +2258,7 @@ mod recovery_tests {
             unsafe {
                 let format = gfx.dwrite.CreateTextFormat(
                     text_font(),
-                    None,
+                    gfx.font_collection.as_ref(),
                     DWRITE_FONT_WEIGHT_NORMAL,
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
