@@ -94,6 +94,166 @@ pub const fn has_unread_toasts(summary: ToastSummary, seen_id: i64) -> bool {
     summary.count > 0 && summary.latest_id > seen_id
 }
 
+/// One active toast notification from Windows Notification Center, for
+/// Muelle's own notification-center flyout. Only the active rows Windows
+/// keeps for the current session are returned, newest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Toast {
+    pub id: i64,
+    /// AppUserModelID stored by Windows (for example `QQ` or a package AUMID).
+    pub app_id: String,
+    /// First `<text>` of the toast.
+    pub title: String,
+    /// Remaining `<text>` elements joined into one body line.
+    pub body: String,
+    /// `launch` attribute of `<toast>`: protocol URI or target used on click.
+    pub launch: String,
+    /// Arrival time as Unix seconds.
+    pub arrival: i64,
+}
+
+/// Reads the active toast notifications Windows currently shows in its
+/// Notification Center. Returns an empty list when the database is
+/// unavailable or has an unexpected schema.
+#[must_use]
+pub fn load_toasts() -> Vec<Toast> {
+    let Some(path) = database_path() else {
+        return Vec::new();
+    };
+    let Some(database) = Database::open(&path) else {
+        return Vec::new();
+    };
+    database.toasts_list().unwrap_or_default()
+}
+
+fn xml_unescape(text: &str) -> String {
+    if !text.contains('&') {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(index) = rest.find('&') {
+        out.push_str(&rest[..index]);
+        let tail = &rest[index + 1..];
+        let Some(end) = tail.find(';') else {
+            out.push('&');
+            rest = tail;
+            continue;
+        };
+        let entity = &tail[..end];
+        let decoded = match entity {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ => {
+                if let Some(hex) = entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X")) {
+                    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+                } else if let Some(dec) = entity.strip_prefix('#') {
+                    dec.parse::<u32>().ok().and_then(char::from_u32)
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some(ch) = decoded {
+            out.push(ch);
+            rest = &tail[end + 1..];
+        } else {
+            out.push('&');
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn attr_from_tag(tag: &str, name: &str) -> Option<String> {
+    let mut rest = tag;
+    loop {
+        let at = rest.find(name)?;
+        let after_name = &rest[at + name.len()..];
+        let after_space = after_name.trim_start();
+        if !after_space.starts_with('=') {
+            rest = &rest[at + name.len()..];
+            continue;
+        }
+        let value = after_space[1..].trim_start();
+        let quote = value.chars().next()?;
+        if quote != '"' && quote != '\'' {
+            return None;
+        }
+        let end = value[1..].find(quote)?;
+        return Some(xml_unescape(&value[1..1 + end]));
+    }
+}
+
+fn parse_toast_xml(payload: &str) -> (String, String, String) {
+    let payload = payload.trim_start_matches('\u{feff}');
+    let open = payload.find("<toast").unwrap_or(0);
+    let tag_end = payload[open..].find('>').map_or(payload.len(), |end| open + end + 1);
+    let toast_tag = &payload[open..tag_end];
+    let launch = attr_from_tag(toast_tag, "launch=").unwrap_or_default();
+
+    let mut texts: Vec<String> = Vec::new();
+    let mut rest = payload;
+    while let Some(start) = rest.find("<text") {
+        let after = &rest[start + 5..];
+        if let Some(first) = after.chars().next()
+            && !first.is_whitespace()
+            && first != '>'
+        {
+            rest = after;
+            continue;
+        }
+        let Some(gt) = after.find('>') else {
+            break;
+        };
+        let content_start = start + 5 + gt + 1;
+        let tail = &rest[content_start..];
+        let Some(close) = tail.find("</text>") else {
+            break;
+        };
+        let raw = &tail[..close];
+        // Strip nested tags defensively and normalize whitespace.
+        let mut plain = String::with_capacity(raw.len());
+        let mut in_tag = false;
+        for ch in raw.chars() {
+            match ch {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                _ if !in_tag => plain.push(ch),
+                _ => {}
+            }
+        }
+        let plain = xml_unescape(&plain)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !plain.is_empty() {
+            texts.push(plain);
+        }
+        rest = &tail[close + 7..];
+    }
+    let title = texts.first().cloned().unwrap_or_default();
+    let body = texts
+        .iter()
+        .skip(1)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (title, body, launch)
+}
+
+fn filetime_to_unix(filetime: i64) -> i64 {
+    const WINDOWS_EPOCH_OFFSET_SECS: i64 = 11_644_473_600;
+    if filetime <= 0 {
+        return 0;
+    }
+    (filetime / 10_000_000).saturating_sub(WINDOWS_EPOCH_OFFSET_SECS)
+}
+
 #[derive(Default, PartialEq, Eq)]
 struct Snapshot {
     badges: HashMap<String, Badge>,
@@ -397,6 +557,39 @@ impl Database {
         })?;
         Some(summary)
     }
+
+    /// Active toast notifications, newest first, with their parsed text.
+    fn toasts_list(&self) -> Option<Vec<Toast>> {
+        let now = now_filetime();
+        let sql = format!(
+            "SELECT n.Id, h.PrimaryId, n.Payload, n.ArrivalTime \
+             FROM Notification n \
+             LEFT JOIN NotificationHandler h ON h.RecordId = n.HandlerId \
+             WHERE n.Type = 'toast' AND (n.ExpiryTime = 0 OR n.ExpiryTime > {now}) \
+             ORDER BY n.ArrivalTime DESC, n.Id DESC"
+        );
+        let mut toasts = Vec::new();
+        self.query(&sql, |database, statement| {
+            // SAFETY: Columns 0..3 of the current row.
+            let id = unsafe { (database.sqlite.column_int64)(statement, 0) };
+            let app_id = database.text(statement, 1);
+            let payload = database.text(statement, 2);
+            let arrival = unsafe { (database.sqlite.column_int64)(statement, 3) };
+            let (title, body, launch) = parse_toast_xml(&payload);
+            if title.is_empty() && body.is_empty() {
+                return;
+            }
+            toasts.push(Toast {
+                id,
+                app_id,
+                title,
+                body,
+                launch,
+                arrival: filetime_to_unix(arrival),
+            });
+        })?;
+        Some(toasts)
+    }
 }
 
 /// Current UTC time as a Windows FILETIME (100-ns ticks since 1601-01-01).
@@ -447,6 +640,28 @@ mod tests {
         assert_eq!(Badge::Count(4000).text(), "99+");
         assert_eq!(Badge::Count(7).text(), "7");
         assert_eq!(Badge::Dot.text(), "");
+    }
+
+    #[test]
+    fn toast_xml_parses_title_body_launch_and_time() {
+        let payload = r#"<toast launch="ntqq-notification://open?a=1&amp;b=2" activationType="protocol">
+            <visual><binding template="ToastGeneric">
+                <text hint-maxLines="1">群聊 &amp; 通知</text>
+                <text>你好，世界</text>
+                <image placement="appLogoOverride" src="avatar.jpg"/>
+            </binding></visual>
+        </toast>"#;
+        let (title, body, launch) = parse_toast_xml(payload);
+        assert_eq!(title, "群聊 & 通知");
+        assert_eq!(body, "你好，世界");
+        assert_eq!(launch, "ntqq-notification://open?a=1&b=2");
+        assert_eq!(filetime_to_unix(116_444_736_000_000_000), 0);
+        assert_eq!(filetime_to_unix(116_444_736_000_000_000 + 50_000_000), 5);
+        let (one_title, one_body, _) = parse_toast_xml(
+            r#"<toast launch="app"><visual><binding template="ToastGeneric"><text>只有一条</text></binding></visual></toast>"#,
+        );
+        assert_eq!(one_title, "只有一条");
+        assert_eq!(one_body, "");
     }
 
     #[test]

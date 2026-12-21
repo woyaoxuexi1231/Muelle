@@ -27,6 +27,7 @@ mod lifecycle;
 mod merged;
 mod music_visualizer;
 mod notice;
+pub(crate) mod notification_center;
 mod paint;
 mod panels;
 mod render;

@@ -238,7 +238,6 @@ fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option
     let Some(primary) = &mut app.menubar else {
         return Ok(None);
     };
-    let mut opened_notifications = false;
     let outside = primary.with_bar(&gfx, window, |bar| {
         if let Some(anchor) = bar.input_switcher_anchor(x, y) {
             bar.dismiss_island(&gfx)?;
@@ -289,6 +288,16 @@ fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option
                 kind,
             }));
         }
+        // Muelle's own notification center instead of Windows' taskbar flyout.
+        if let Some((kind @ StatusMenu::Notifications, anchor)) = bar.status_menu_at(x, y) {
+            bar.dismiss_island(&gfx)?;
+            return Ok(Some(Outside::StatusMenu {
+                gfx: gfx.clone(),
+                anchor,
+                look: crate::appearance::menu_bar(),
+                kind,
+            }));
+        }
         // The battery's power modes, as macOS's battery menu.
         if let Some((kind @ StatusMenu::Power, anchor)) = bar.status_menu_at(x, y)
             && super::status_menus::battery_has_menu()
@@ -301,13 +310,9 @@ fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option
                 kind,
             }));
         }
-        opened_notifications = bar.notifications_at(x, y);
         bar.click(&gfx, x, y)?;
         Ok(None)
     })?;
-    if opened_notifications {
-        primary.mark_notifications_seen(&gfx)?;
-    }
     Ok(outside.flatten())
 }
 
@@ -353,7 +358,8 @@ fn context_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Opti
                 StatusMenu::Sound
                 | StatusMenu::Network
                 | StatusMenu::ControlCenter
-                | StatusMenu::Calendar => true,
+                | StatusMenu::Calendar
+                | StatusMenu::Notifications => true,
                 StatusMenu::Power => super::status_menus::battery_has_menu(),
             }
         {

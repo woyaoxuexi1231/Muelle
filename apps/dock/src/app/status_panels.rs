@@ -28,9 +28,16 @@ const MAX_NETWORKS: usize = 24;
 pub(super) fn show(gfx: &Gfx, anchor: POINT, look: Look, kind: StatusMenu) -> bool {
     if !matches!(
         kind,
-        StatusMenu::Network | StatusMenu::ControlCenter | StatusMenu::Calendar
+        StatusMenu::Network
+            | StatusMenu::ControlCenter
+            | StatusMenu::Calendar
+            | StatusMenu::Notifications
     ) {
         return false;
+    }
+    if kind == StatusMenu::Notifications {
+        open_notification_center(gfx, anchor, look);
+        return true;
     }
     if kind == StatusMenu::Calendar {
         with_app("abrir menú de estado", |app| {
@@ -41,7 +48,7 @@ pub(super) fn show(gfx: &Gfx, anchor: POINT, look: Look, kind: StatusMenu) -> bo
         let notifications = crate::menubar::calendar::show(gfx, main_window(), anchor, look);
         with_app("cerrar menú de estado", App::after_menu);
         if notifications {
-            muelle_shell::launcher::open_notifications();
+            open_notification_center(gfx, anchor, look);
         }
         return true;
     }
@@ -73,11 +80,46 @@ pub(super) fn show(gfx: &Gfx, anchor: POINT, look: Look, kind: StatusMenu) -> bo
     }
     true
 }
+/// Opens Muelle's own notification center, clears the bell's unread dot, and
+/// performs the chosen action after the panel closes.
+fn open_notification_center(gfx: &Gfx, anchor: POINT, look: Look) {
+    with_app("abrir centro de notificaciones", |app| {
+        app.menu_open = true;
+        app.suspend_companion();
+        let gfx = app.gfx.clone();
+        if let Some(bar) = &mut app.menubar {
+            bar.mark_notifications_seen(&gfx)?;
+        }
+        Ok(())
+    });
+    let action = crate::menubar::notification_center::show(gfx, main_window(), anchor, look);
+    with_app("cerrar centro de notificaciones", App::after_menu);
+    use crate::menubar::notification_center::CenterAction;
+    let origin = muelle_shell::launcher::Origin {
+        hwnd: main_window().0 as isize,
+        x: anchor.x,
+        y: anchor.y,
+    };
+    match action {
+        CenterAction::Open { target, fallback } => {
+            if muelle_shell::launcher::open_from(&target, origin).is_err() {
+                let _ = muelle_shell::launcher::open_from(&fallback, origin);
+            }
+        }
+        CenterAction::OpenSettings => {
+            let _ = muelle_shell::launcher::open_from("ms-settings:notifications", origin);
+        }
+        CenterAction::MarkRead | CenterAction::None => {}
+    }
+}
+
 /// Windows' own page for what the menu offers.
 fn open(kind: StatusMenu) {
     let page = match kind {
         StatusMenu::Network => "ms-settings:network-wifi",
-        StatusMenu::ControlCenter | StatusMenu::Calendar => "ms-settings:",
+        StatusMenu::ControlCenter | StatusMenu::Calendar | StatusMenu::Notifications => {
+            "ms-settings:"
+        }
         _ => return,
     };
     if let Err(error) = shell_work::dispatch(ShellAction::Open { id: page.into() }) {

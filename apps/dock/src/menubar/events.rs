@@ -451,7 +451,9 @@ impl MenuBar {
             // The dock opens it: it knows the apps that are running.
             Some(Action::SystemMenu) => {}
             Some(Action::QuickSettings) => launcher::open_quick_settings_from(origin),
-            Some(Action::Notifications) => launcher::open_notifications_from(origin),
+            // The dock intercepts this before `click` and opens Muelle's own
+            // notification-center flyout.
+            Some(Action::Notifications) => {}
             Some(Action::Clock) => match &self.clock_target {
                 // A target that no longer opens (an uninstalled app) falls
                 // back to what the clock always opened.
