@@ -135,6 +135,14 @@ fn place_dock_stack_atomically(
     Ok(())
 }
 
+/// Sparse docks shrink slightly instead of keeping the full configured size:
+/// with only a handful of icons a full-size bar looks disproportionately big.
+/// Kept as a single step (rather than per-count interpolation) so adding or
+/// removing an icon doesn't rebuild the dock at a new height every time.
+pub(super) fn sparse_dock_scale(icon_count: usize) -> f32 {
+    if icon_count <= 14 { 0.82 } else { 1.0 }
+}
+
 /// Minimum screen-edge padding needed for open-app indicator dots when enabled.
 pub(super) fn indicator_edge_padding(scale: f32, indicators: bool) -> f32 {
     if indicators {
@@ -401,13 +409,19 @@ impl App {
         let max_scale = key.max_scale;
         let (gap, padding) = key.density.spacing();
         let edge_padding = indicator_edge_padding(scale, key.indicators);
+        let kinds: Vec<ItemKind> = key.entries.iter().map(|entry| entry.kind).collect();
+        let icon_count = kinds
+            .iter()
+            .filter(|&&kind| kind == ItemKind::Icon)
+            .count();
+        let dock_scale = scale * sparse_dock_scale(icon_count);
         let mut metrics = Metrics {
             icon: key.icon_size as f32,
             gap,
             padding,
             ..Metrics::DEFAULT
         }
-        .scaled(scale);
+        .scaled(dock_scale);
         metrics.edge_padding = edge_padding;
         let theme = Theme::new(key.look);
         let px = |logical: f32| (logical * scale).round();
@@ -420,7 +434,6 @@ impl App {
         } else {
             screen_width
         };
-        let kinds: Vec<ItemKind> = key.entries.iter().map(|entry| entry.kind).collect();
         let make_layout = |metrics: &Metrics| {
             let mut dock = layout(&kinds, metrics);
             crate::weather::reserve_cards(
@@ -1225,3 +1238,17 @@ mod separator_tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod sparse_dock_tests {
+    use super::sparse_dock_scale;
+
+    #[test]
+    fn sparse_docks_use_the_compact_scale_only_for_few_icons() {
+        assert_eq!(sparse_dock_scale(0), 0.82);
+        assert_eq!(sparse_dock_scale(14), 0.82);
+        assert_eq!(sparse_dock_scale(15), 1.0);
+        assert_eq!(sparse_dock_scale(48), 1.0);
+    }
+}
+
