@@ -258,11 +258,7 @@ pub fn run() -> Result<()> {
             ..Default::default()
         });
 
-        // Activatable so WM_MOUSEACTIVATE -> MA_ACTIVATE can make Muelle
-        // foreground for this click; `WM_ACTIVATE` then immediately performs
-        // the armed app activate/minimize action (one click, no focus lost).
-        // WS_EX_TOOLWINDOW keeps it out of the taskbar and Alt+Tab.
-        let base = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+        let base = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let input = CreateWindowExW(
             base | WINDOW_EX_STYLE::default(),
             class,
@@ -387,7 +383,6 @@ pub fn run() -> Result<()> {
             preview: None,
             group_view: None,
             group_was_open: None,
-            pending_click: None,
             folder_stack: None,
             folder_stack_was_open: None,
             ghost: None,
@@ -406,7 +401,6 @@ pub fn run() -> Result<()> {
             welcome_tries: 0,
             cursor: 0.0,
             amount: Spring::at(0.0, HOVER_OMEGA),
-            last_scroll: Spring::at(0.0, 18.0),
             last_frame: Instant::now(),
         };
         let _ = TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
@@ -712,10 +706,6 @@ impl App {
         let dt = now.duration_since(self.last_frame).as_secs_f32();
         self.amount.step(dt);
         self.slide.step(dt);
-        if let Some(stage) = &mut self.stage {
-            stage.scroll.step(dt);
-            self.last_scroll = stage.scroll;
-        }
         self.step_dock_mirrors(dt);
         self.last_frame = now;
         if self
@@ -852,7 +842,7 @@ impl App {
             || self
                 .stage
                 .as_ref()
-                .is_some_and(|stage| stage.reorder.is_some() || !stage.scroll.is_settled())
+                .is_some_and(|stage| stage.reorder.is_some())
             || !self.bounces.is_empty()
             || !self.flights.is_empty()
             || self.moving_since.is_some()

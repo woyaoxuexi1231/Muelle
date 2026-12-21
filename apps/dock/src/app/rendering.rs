@@ -28,7 +28,7 @@ use crate::scene::{Drag, Frame, Scene, SceneInput, SlotContent, Theme};
 use crate::thumbnails::Corners;
 
 use super::{
-    App, BADGE_CORNER, BOUNCE_HEIGHT, ENTER_HALO, Entry, FLOAT_MARGIN, HOVER_OMEGA, LABEL_ROOM, LEAVE_HALO,
+    App, BADGE_CORNER, BOUNCE_HEIGHT, ENTER_HALO, Entry, FLOAT_MARGIN, LABEL_ROOM, LEAVE_HALO,
     RANGE_IN_ICONS, REORDER_DURATION, REVEAL_STRIP, ReorderMotion, Role, SHADOW_ROOM,
     SIDE_LABEL_MAX, START_ID, Stage, StageKey, TRAY_PANEL_ID, TRIM_DELAY_MS, TRIM_TIMER, place,
     window_id, window_of,
@@ -183,12 +183,9 @@ fn separator_at(entries: &[Entry], rects: &[Rect], cursor: f32, reach: f32) -> O
 
 /// What the pointer is on: an icon, or else one of the user's separators.
 fn pointed_at(entries: &[Entry], state: &Magnified, stage: &Stage, cursor: f32) -> Option<usize> {
-    stage
-        .hit_icon(state, cursor, stage.gap)
-        .or_else(|| {
-            separator_at(entries, &state.rects, cursor, stage.gap)
-                .filter(|&index| stage.scroll_hit_allowed(index, cursor))
-        })
+    state
+        .icon_at(&stage.layout, cursor, stage.gap)
+        .or_else(|| separator_at(entries, &state.rects, cursor, stage.gap))
 }
 
 impl App {
@@ -437,167 +434,40 @@ impl App {
         };
         let mut dock = make_layout(&metrics);
         let available = (length_room - 2.0 * px(FLOAT_MARGIN)).max(1.0);
-        // A side dock often fills the height. Magnified, it spreads by up to
-        // half its growth past each end, which would put the first icon
-        // under the menu bar and the last off screen: room is kept for it.
+        // Magnification grows the dock around the pointer. Reserve that
+        // growth in the fit budget on both horizontal and vertical docks so a
+        // crowded dock never pushes its end icons off screen while hovered.
         // It scales with the icons, so one ratio fits both exactly.
-        let spread = if edge.is_vertical() {
-            Magnifier {
-                range: RANGE_IN_ICONS * (metrics.icon + metrics.gap),
-                max_scale,
-            }
-            .max_growth()
-        } else {
-            0.0
-        };
-        // Original layout keeps user icon size fixed. When the strip is wider
-        // than the screen, it becomes a fixed-size horizontally scrolling
-        // viewport instead of shrinking every icon (which forced a full icon
-        // texture rebuild on every added/removed app).
-        let scroll_candidate = key.widgets.is_empty();
-        if !scroll_candidate && dock.width + spread > available {
-            // Widget-bearing docks still fit as before.
+        let spread = Magnifier {
+            range: RANGE_IN_ICONS * (metrics.icon + metrics.gap),
+            max_scale,
+        }
+        .max_growth();
+        if dock.width + spread > available {
+            // Keep the roster reachable on a smaller display without
+            // changing the user's saved icon size.
             metrics = metrics.scaled(available / (dock.width + spread));
+            // Indicators stay crisp at display DPI, so preserve their gutter.
             metrics.edge_padding = edge_padding;
             dock = make_layout(&metrics);
         }
         dock.width = dock.width.round();
-        dock.height = dock.height.round();
-        // Each arrow owns a dedicated block at its end of the scrolling middle
-        // region; the glyph is centered inside it and a clear gap separates the
-        // block from the icon viewport.
-        let arrow_w = px(24.0);
-        let arrow_pad = px(2.0);
-        let available_width = available.round();
-        // Keep the dock visually compact: a horizontal dock never stretches
-        // wider than 84% of the screen; beyond that the middle strip scrolls.
-        let overflow_room = if edge.is_vertical() {
-            available_width
-        } else {
-            (length_room * 0.84).round().min(available_width)
-        };
-        // Fixed ends: leading Start + pinned apps (+ their divider) and the
-        // trailing folder/downloads/trash cluster never scroll. Only the
-        // middle strip of running/unpinned apps scrolls when needed.
-        let mut first_mid = 0;
-        while first_mid < key.entries.len()
-            && matches!(key.entries[first_mid].role, Role::Start | Role::Tray)
-        {
-            first_mid += 1;
-        }
-        while first_mid < key.entries.len()
-            && key.entries[first_mid]
-                .id
-                .as_deref()
-                .is_some_and(|id| self.roster.is_pinned(id))
-        {
-            first_mid += 1;
-        }
-        if first_mid > 0
-            && first_mid < key.entries.len()
-            && key.entries[first_mid].kind == ItemKind::Separator
-            && key.entries[first_mid].id.is_none()
-        {
-            first_mid += 1;
-        }
-        let mut last_mid = key.entries.len();
-        while last_mid > first_mid
-            && matches!(
-                key.entries[last_mid - 1].role,
-                Role::Folder
-                    | Role::Trash
-                    | Role::Shortcuts
-                    | Role::PinnedFolder
-                    | Role::Separator
-                    | Role::Tray
-            )
-        {
-            last_mid -= 1;
-        }
-        let mut scroll_overflow = false;
-        let mut scroll_max = 0.0;
-        let mut scroll_first = 0;
-        let mut scroll_last = 0;
-        let mut middle_layout: Option<muelle_core::layout::Layout> = None;
-        let mut middle_origin = 0.0;
-        let mut arrow_left_x = 0.0;
-        let mut arrow_right_x = 0.0;
-        let mut clip_x = 0.0;
-        let mut clip_w = 0.0;
-        if scroll_candidate && dock.width > overflow_room + 0.5 && first_mid < last_mid {
-            let left = (first_mid > 0).then(|| layout(&kinds[..first_mid], &metrics));
-            let middle = layout(&kinds[first_mid..last_mid], &metrics);
-            let right = (last_mid < kinds.len()).then(|| layout(&kinds[last_mid..], &metrics));
-            let left_w = left.as_ref().map_or(0.0, |l| l.width);
-            let right_w = right.as_ref().map_or(0.0, |l| l.width);
-            let viewport = overflow_room;
-            let middle_w = (viewport - left_w - right_w)
-                .max(2.0 * arrow_w + 2.0 * arrow_pad + 1.0);
-            let inner_w = (middle_w - 2.0 * arrow_w - 2.0 * arrow_pad).max(1.0);
-            let max_scroll = (middle.width - inner_w).max(0.0);
-            if max_scroll > 0.5 {
-                let mut slots = Vec::with_capacity(kinds.len());
-                if let Some(left) = left {
-                    slots.extend(left.slots);
-                }
-                let origin = left_w + arrow_w + arrow_pad;
-                let mid_slots = middle.slots.clone();
-                for mut slot in middle.slots.clone() {
-                    slot.rect.x += origin;
-                    slots.push(slot);
-                }
-                let right_x = viewport - right_w;
-                if let Some(right) = right {
-                    for mut slot in right.slots {
-                        slot.rect.x += right_x;
-                        slots.push(slot);
-                    }
-                }
-                dock.width = viewport;
-                dock.elastic_width = viewport;
-                dock.slots = slots;
-                scroll_overflow = true;
-                scroll_max = max_scroll;
-                scroll_first = first_mid;
-                scroll_last = last_mid;
-                middle_layout = Some(muelle_core::layout::Layout {
-                    slots: mid_slots,
-                    ..middle
-                });
-                middle_origin = origin;
-                arrow_left_x = left_w;
-                arrow_right_x = right_x - arrow_w;
-                // Left and right arrow blocks are exclusive regions: the icon
-                // viewport is clipped strictly between them, inset by
-                // `arrow_pad` on both sides so clipped icons never touch a block.
-                clip_x = origin;
-                clip_w = inner_w;
-            }
-        }
-        if !scroll_overflow && key.widgets.is_empty() {
+        if key.widgets.is_empty() {
             dock.elastic_width = dock.width;
         }
-        let mut scroll = self
-            .stage
-            .as_ref()
-            .map_or(self.last_scroll, |stage| stage.scroll);
-        scroll.omega = HOVER_OMEGA;
-        scroll.value = scroll.value.clamp(0.0, scroll_max);
-        scroll.target = scroll.target.clamp(0.0, scroll_max);
-        if scroll_max <= 0.0 {
-            scroll.value = 0.0;
-            scroll.target = 0.0;
-            scroll.velocity = 0.0;
-        }
-        self.last_scroll = scroll;
+        dock.height = dock.height.round();
 
         self.entries = key.entries.clone();
         // Keep DWM live thumbnail registrations strictly aligned with the
         // entries shown on this display so moving the dock across monitors or
         // filtering by display never leaves orphaned thumbnails on screen (#264).
         self.sync_thumbnails();
+        // Keep icon textures at the configured/maximized size even when a
+        // crowded dock scales its layout down. Displayed sprites stretch to
+        // the shrunk rect, so crossing the fit threshold no longer clears the
+        // asset cache and re-renders every icon texture.
         self.prepare_assets(
-            (metrics.icon * max_scale).round().max(1.0) as u32,
+            ((key.icon_size as f32) * scale * max_scale).round().max(1.0) as u32,
             scale,
             key.look,
             edge,
@@ -706,27 +576,47 @@ impl App {
                 }
             })
             .collect();
-        let scene = Scene::build(
-            &self.gfx,
-            &SceneInput {
-                layout: &dock,
-                contents: &contents,
-                theme,
-                scale,
-                frame: window_frame,
-                shimmer_enabled: self.config.dock_shimmer,
-                remove_label: self.remove_label.as_ref(),
-                scroll_overflow,
-                arrow_w,
-                scroll_first,
-                scroll_last,
-                clip_x,
-                clip_w,
-                arrow_left_x,
-                arrow_right_x,
-            },
-        )?;
-        let reorder = self.stage.as_ref().and_then(|previous| {
+        let previous = self.stage.take();
+        // Incremental reconcile: when only entries/running flags/layout width
+        // changed, mutate the existing visual tree in place instead of
+        // rebuilding shadow/glass/icons and replacing the composition root.
+        let new_radius =
+            (dock.height * 0.36).min(crate::stage::SHELL_RADIUS_LOGICAL * scale);
+        let mapping = previous.as_ref().filter(|previous| {
+            let old_radius = (previous.layout.height * 0.36)
+                .min(crate::stage::SHELL_RADIUS_LOGICAL * scale);
+            previous.key.look == key.look
+                && previous.key.edge == edge
+                && previous.key.widgets.is_empty()
+                && key.widgets.is_empty()
+                && (previous.scale - scale).abs() < f32::EPSILON
+                && (old_radius - new_radius).abs() < 0.01
+                && previous.key.entries.len() == previous.layout.slots.len()
+                && key.entries.len() == dock.slots.len()
+        }).map(|previous| {
+            let mut by_id: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+            let mut old_separators = std::collections::VecDeque::new();
+            for (index, entry) in previous.key.entries.iter().enumerate() {
+                if let Some(id) = entry.id.as_deref() {
+                    by_id.insert(id, index);
+                } else if entry.kind == ItemKind::Separator {
+                    old_separators.push_back(index);
+                }
+            }
+            key.entries
+                .iter()
+                .map(|entry| {
+                    if let Some(id) = entry.id.as_deref() {
+                        by_id.remove(id)
+                    } else if entry.kind == ItemKind::Separator {
+                        old_separators.pop_front()
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+        });
+        let reorder = previous.as_ref().and_then(|previous| {
             // Do not interpolate between monitors or on a theme-only rebuild.
             if self.fullscreen
                 || previous.key.screen != key.screen
@@ -742,22 +632,7 @@ impl App {
             {
                 return None;
             }
-            let state = super::scrolled_magnified(
-                &dock,
-                middle_layout.as_ref().map(|middle| {
-                    (
-                        middle,
-                        scroll_first,
-                        middle_origin,
-                        scroll.value,
-                        arrow_left_x + arrow_w,
-                        arrow_right_x,
-                    )
-                }),
-                self.cursor,
-                self.amount.value,
-                &magnifier,
-            );
+            let state = magnify(&dock, self.cursor, self.amount.value, &magnifier);
             let offsets: Vec<f32> = key
                 .entries
                 .iter()
@@ -797,7 +672,39 @@ impl App {
                     offsets,
                 })
         });
-        self.target.SetRoot(&scene.root)?;
+        let mut previous = previous;
+        let (scene, reused) = if let Some(mapping) = mapping
+            && let Some(mut previous_stage) = previous.take()
+        {
+            previous_stage.scene.reconcile(
+                &self.gfx,
+                &dock,
+                window_frame,
+                &contents,
+                &mapping,
+                self.remove_label.as_ref(),
+            )?;
+            (previous_stage.scene, true)
+        } else {
+            (
+                Scene::build(
+                    &self.gfx,
+                    &SceneInput {
+                        layout: &dock,
+                        contents: &contents,
+                        theme,
+                        scale,
+                        frame: window_frame,
+                        shimmer_enabled: self.config.dock_shimmer,
+                        remove_label: self.remove_label.as_ref(),
+                    },
+                )?,
+                false,
+            )
+        };
+        if !reused {
+            self.target.SetRoot(&scene.root)?;
+        }
 
         let (enter, leave) = (px(ENTER_HALO), px(LEAVE_HALO));
         let stage = Stage {
@@ -844,15 +751,6 @@ impl App {
             weather_place: None,
             clock_place: None,
             layout: dock,
-            scroll,
-            scroll_max,
-            arrow_w: if scroll_overflow { arrow_w } else { 0.0 },
-            scroll_first: if scroll_overflow { scroll_first } else { 0 },
-            scroll_last: if scroll_overflow { scroll_last } else { 0 },
-            middle_layout: if scroll_overflow { middle_layout } else { None },
-            middle_origin: if scroll_overflow { middle_origin } else { 0.0 },
-            arrow_left_x: if scroll_overflow { arrow_left_x } else { 0.0 },
-            arrow_right_x: if scroll_overflow { arrow_right_x } else { 0.0 },
         };
         self.stage = Some(stage);
         self.update_smart_hiding()?;
@@ -971,8 +869,7 @@ impl App {
                 }
             }
         }
-        let over_scroll_arrow = stage.scroll_arrow_at(self.cursor).is_some();
-        self.hovered = ((self.hovering || self.pointed) && !over_scroll_arrow)
+        self.hovered = (self.hovering || self.pointed)
             .then(|| pointed_at(&self.entries, &state, stage, self.cursor))
             .flatten();
 
@@ -1039,7 +936,6 @@ impl App {
         let at_rest = self.amount.value == 0.0
             && self.bounces.is_empty()
             && self.slide.is_settled()
-            && stage.scroll.is_settled()
             && stage.reorder.is_none()
             && drag.is_none();
         let slide = self.slide.value * stage.slide_distance;
@@ -1056,8 +952,6 @@ impl App {
             slide,
             snap: at_rest,
             visible: on_screen,
-            scroll: stage.scroll.value,
-            scroll_max: stage.scroll_max,
         })?;
 
         let visible = !self.fullscreen;

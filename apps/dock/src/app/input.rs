@@ -17,7 +17,7 @@ use windows::Win32::{
 
 use super::{
     App, DRAG_POLL_MS, DRAG_TIMER, Entry, HIDE_DELAY_MS, HIDE_TIMER, LEAVE_HALO, LEAVE_RECHECK_MS,
-    LEAVE_TIMER, Outside, PendingAction, PendingClick, Press, Role,
+    LEAVE_TIMER, Outside, Press, Role,
     preferences::{explorer_id, save_settings},
     window_of,
 };
@@ -278,14 +278,6 @@ impl App {
         let Some(at) = self.pointer_at_click()? else {
             return Ok(());
         };
-        if let Some(direction) = self
-            .stage
-            .as_ref()
-            .and_then(|stage| stage.scroll_arrow_at(self.cursor))
-        {
-            self.scroll_dock(f32::from(direction))?;
-            return Ok(());
-        }
         let Some(entry) = self.hovered.and_then(|index| self.entries.get(index)) else {
             return Ok(());
         };
@@ -313,45 +305,6 @@ impl App {
         Ok(())
     }
 
-    /// Scrolls an overflowing dock strip by one page (three icons) in the
-    /// requested direction, using the same spring as hover magnification.
-    pub(super) fn scroll_dock(&mut self, direction: f32) -> Result<()> {
-        let Some(stage) = &mut self.stage else {
-            return Ok(());
-        };
-        if stage.scroll_max <= 0.0 {
-            return Ok(());
-        }
-        let step = (stage.icon + stage.gap) * 3.0;
-        stage.scroll.target = (stage.scroll.target + direction * step).clamp(0.0, stage.scroll_max);
-        self.last_scroll = stage.scroll;
-        self.last_frame = Instant::now();
-        self.render()
-    }
-
-    /// Mouse wheel over the dock scrolls the overflowing middle icon strip
-    /// horizontally (no modifier needed) without rebuilding icon textures.
-    pub(super) fn dock_wheel(&mut self, delta: f32) -> Result<()> {
-        if delta == 0.0 {
-            return Ok(());
-        }
-        let Some(stage) = &mut self.stage else {
-            return Ok(());
-        };
-        if stage.scroll_max <= 0.0 {
-            return Ok(());
-        }
-        // Continuous, non-grid-aligned step so the strip glides freely and
-        // does not stop snapped onto an icon boundary after every notch.
-        let step = (stage.icon + stage.gap) * 1.618;
-        let notches = delta / 120.0;
-        stage.scroll.target =
-            (stage.scroll.target - notches * step).clamp(0.0, stage.scroll_max);
-        self.last_scroll = stage.scroll;
-        self.last_frame = Instant::now();
-        self.render()
-    }
-
     /// Button messages can arrive before a coalesced WM_MOUSEMOVE. Resolve
     /// the actual pointer again so a quick click never uses an older icon.
     pub(super) fn pointer_at_click(&mut self) -> Result<Option<POINT>> {
@@ -368,68 +321,16 @@ impl App {
         Ok(Some(point))
     }
 
-    pub(super) fn activate_for_pointer(&mut self) -> bool {
+    pub(super) fn activate_for_pointer(&self) -> bool {
         let front = tracker::foreground_window();
-        if self.stage.is_none()
-            || front == 0
-            || front == self.input.0 as isize
-            || tracker::is_desktop(HWND(front as *mut _))
-        {
-            return false;
-        }
-        // A click on an icon of a DIFFERENT app (or a closed app) arms its
-        // action and returns MA_ACTIVATE. That makes Muelle foreground for
-        // this gesture; the armed action runs from `poll_drag` once the
-        // physical button is released, so it does not depend on the button
-        // messages Windows may consume during activation, and holding the
-        // button still starts a drag instead of opening the app.
-        if let Some(entry) = self.hovered.and_then(|index| self.entries.get(index)) {
-            let foreground_is_target = match entry.role {
-                Role::App => self.windows.iter().any(|window| {
-                    window.hwnd == front && entry.id.as_deref() == Some(window.app_id.as_str())
-                }),
-                Role::Window => entry.id.as_deref().and_then(window_of) == Some(front),
-                _ => false,
-            };
-            if matches!(entry.role, Role::App | Role::Window) && !foreground_is_target {
-                let action = match entry.role {
-                    Role::App => entry.id.clone().map(PendingAction::App),
-                    Role::Window => entry
-                        .id
-                        .as_deref()
-                        .and_then(window_of)
-                        .map(PendingAction::Window),
-                    _ => None,
-                };
-                if let Some(action) = action {
-                    self.pending_click = Some(PendingClick {
-                        action,
-                        foreground: front,
-                        at: Instant::now(),
-                    });
-                    // Poll physical button state until release; button messages
-                    // may or may not arrive for the activating click.
-                    // SAFETY: Timer on this live dock window.
-                    unsafe {
-                        SetTimer(Some(self.input), DRAG_TIMER, DRAG_POLL_MS, None);
-                    }
-                    return true;
-                }
-            }
-        }
-        // Clicking the active app keeps MA_NOACTIVATE (so it minimizes/cycles
-        // through the normal click path). Non-app controls stay non-activating;
-        // a shell flyout in front is deactivated so it cannot cover the dock.
-        !self.windows.iter().any(|window| window.hwnd == front)
-    }
-
-    pub(super) fn perform_pending_click(&mut self, pending: PendingClick) -> Option<Outside> {
-        match pending.action {
-            PendingAction::App(id) => {
-                self.click_app_on_with_foreground(id, self.app_display(), pending.foreground)
-            }
-            PendingAction::Window(hwnd) => self.activating(vec![hwnd]),
-        }
+        // Ordinary app clicks stay non-activating so clicking the active app
+        // still minimizes it. Shell flyouts are not tracked application
+        // windows: accepting this real click deactivates them before launch.
+        self.stage.is_some()
+            && front != 0
+            && front != self.input.0 as isize
+            && !tracker::is_desktop(HWND(front as *mut _))
+            && !self.windows.iter().any(|window| window.hwnd == front)
     }
 
     pub(super) fn leave_if_outside(&mut self, point: POINT) -> Result<()> {
@@ -453,21 +354,6 @@ impl App {
     /// Clicking the app that is already in front minimizes it, as the Windows
     /// taskbar does; the next click brings it back.
     pub(super) fn on_click(&mut self, pressed_id: &str) -> Result<Option<Outside>> {
-        if let Some(pending) = self.pending_click.take() {
-            if pending.at.elapsed() <= std::time::Duration::from_millis(3000) {
-                let matches = match &pending.action {
-                    PendingAction::App(id) => id == pressed_id,
-                    PendingAction::Window(hwnd) => window_of(pressed_id) == Some(*hwnd),
-                };
-                // Normal button-up arrived for an armed click: let the
-                // pending poll run it (not here), because the Dock input
-                // window may still be finishing activation. Put it back.
-                if matches {
-                    self.pending_click = Some(pending);
-                    return Ok(None);
-                }
-            }
-        }
         let group_was_open = self.group_was_open.take();
         let folder_was_open = self.folder_stack_was_open.take();
         if self.pointer_at_click()?.is_none() {
@@ -539,16 +425,6 @@ impl App {
         id: String,
         screen: Option<windows::Win32::Foundation::RECT>,
     ) -> Option<Outside> {
-        let foreground = tracker::foreground_window();
-        self.click_app_on_with_foreground(id, screen, foreground)
-    }
-
-    pub(super) fn click_app_on_with_foreground(
-        &mut self,
-        id: String,
-        screen: Option<windows::Win32::Foundation::RECT>,
-        foreground: isize,
-    ) -> Option<Outside> {
         let screen = if self.config.dock_apps == muelle_config::DockApps::All {
             None
         } else {
@@ -599,7 +475,7 @@ impl App {
             // Ignore rapid repeated clicks while this window's genie flight is
             // still in motion so it does not abort mid-air and flash.
             None
-        } else if group_is_foreground(&windows, foreground) {
+        } else if group_is_foreground(&windows, tracker::foreground_window()) {
             match cycle_target(&windows, self.config.click_shows_windows) {
                 // Windows are ordered front to back, so raising the one at the
                 // back walks through all of them, one click at a time.

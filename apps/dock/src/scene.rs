@@ -24,10 +24,11 @@ use windows::{
     UI::{
         Color,
         Composition::{
-            AnimationIterationBehavior, CompositionBrush, CompositionColorSpace,
+            AnimationIterationBehavior, CompositionBrush, CompositionColorBrush,
+            CompositionColorSpace, CompositionEllipseGeometry,
             CompositionLinearGradientBrush, CompositionRoundedRectangleGeometry,
-            CompositionStretch, CompositionSurfaceBrush, ContainerVisual, ShapeVisual,
-            SpriteVisual, Vector2KeyFrameAnimation, Visual, VisualCollection,
+            CompositionStretch, CompositionSurfaceBrush, Compositor, ContainerVisual, ShapeVisual,
+            SpriteVisual, Vector2KeyFrameAnimation, Visual,
         },
     },
     core::{Interface, h},
@@ -36,7 +37,7 @@ use windows_numerics::{Vector2, Vector3};
 
 use crate::{
     appearance::{Glass, Look, Material},
-    gfx::{Gfx, Ink, LabelBrush},
+    gfx::{Gfx, LabelBrush},
 };
 use muelle_shell::{
     app_badges::Badge,
@@ -675,16 +676,6 @@ pub struct SceneInput<'a> {
     pub shimmer_enabled: bool,
     /// Shown above an icon dragged out of the dock.
     pub remove_label: Option<&'a LabelBrush>,
-    /// Overflowing docks clip only the middle strip `[scroll_first, scroll_last)`
-    /// between two scroll arrow zones; fixed dock ends stay unclipped.
-    pub scroll_overflow: bool,
-    pub arrow_w: f32,
-    pub scroll_first: usize,
-    pub scroll_last: usize,
-    pub clip_x: f32,
-    pub clip_w: f32,
-    pub arrow_left_x: f32,
-    pub arrow_right_x: f32,
 }
 
 /// Diameter of the open-app indicator dot, in physical pixels.
@@ -977,14 +968,6 @@ mod attention_tests {
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: true,
                 remove_label: None,
-                scroll_overflow: false,
-                arrow_w: 0.0,
-                scroll_first: 0,
-                scroll_last: 0,
-                clip_x: 0.0,
-                clip_w: 0.0,
-                arrow_left_x: 0.0,
-                arrow_right_x: 0.0,
             },
         )?;
         let shimmer = active
@@ -1013,14 +996,6 @@ mod attention_tests {
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: false,
                 remove_label: None,
-                scroll_overflow: false,
-                arrow_w: 0.0,
-                scroll_first: 0,
-                scroll_last: 0,
-                clip_x: 0.0,
-                clip_w: 0.0,
-                arrow_left_x: 0.0,
-                arrow_right_x: 0.0,
             },
         )?;
         assert!(
@@ -1070,14 +1045,6 @@ mod attention_tests {
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: true,
                 remove_label: None,
-                scroll_overflow: false,
-                arrow_w: 0.0,
-                scroll_first: 0,
-                scroll_last: 0,
-                clip_x: 0.0,
-                clip_w: 0.0,
-                arrow_left_x: 0.0,
-                arrow_right_x: 0.0,
             },
         )?;
         let visual = |scene: &Scene, index: usize| {
@@ -1119,8 +1086,6 @@ mod attention_tests {
             snap: true,
 
             visible: true,
-scroll: 0.0,
-scroll_max: 0.0,
         })?;
         // At the icon's top right, ending where an overlay would.
         let icon = state.rects[0];
@@ -1169,14 +1134,6 @@ scroll_max: 0.0,
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: true,
                 remove_label: None,
-                scroll_overflow: false,
-                arrow_w: 0.0,
-                scroll_first: 0,
-                scroll_last: 0,
-                clip_x: 0.0,
-                clip_w: 0.0,
-                arrow_left_x: 0.0,
-                arrow_right_x: 0.0,
             },
         )?;
         let root = scene.root.clone();
@@ -1218,8 +1175,6 @@ scroll_max: 0.0,
             snap: true,
 
             visible: true,
-scroll: 0.0,
-scroll_max: 0.0,
         })?;
         let icon = state.rects[0];
         assert!(visual.Size()?.X > 0.0);
@@ -1367,14 +1322,6 @@ scroll_max: 0.0,
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                 shimmer_enabled: true,
                 remove_label: None,
-                scroll_overflow: false,
-                arrow_w: 0.0,
-                scroll_first: 0,
-                scroll_last: 0,
-                clip_x: 0.0,
-                clip_w: 0.0,
-                arrow_left_x: 0.0,
-                arrow_right_x: 0.0,
             },
         )?;
         let downloading = Progress {
@@ -1440,8 +1387,6 @@ scroll_max: 0.0,
             snap: true,
 
             visible: true,
-scroll: 0.0,
-scroll_max: 0.0,
         })?;
         let icon = state.rects[0];
         assert!(visual.Size()?.X > 0.0 && visual.Size()?.X < icon.width);
@@ -1492,14 +1437,6 @@ scroll_max: 0.0,
                         frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
                         shimmer_enabled: true,
                         remove_label: None,
-                        scroll_overflow: false,
-                        arrow_w: 0.0,
-                        scroll_first: 0,
-                        scroll_last: 0,
-                        clip_x: 0.0,
-                        clip_w: 0.0,
-                        arrow_left_x: 0.0,
-                        arrow_right_x: 0.0,
                     },
                 )?;
                 let root = scene.root.clone();
@@ -1540,8 +1477,6 @@ scroll_max: 0.0,
                     snap: false,
 
                     visible: true,
-scroll: 0.0,
-scroll_max: 0.0,
                 })?;
                 assert!(visual.IsVisible()?);
                 assert!(visual.Scale()?.X > 0.0);
@@ -1584,9 +1519,6 @@ pub struct Frame<'a> {
     /// Whether the dock window is actually on screen: false while a fullscreen app hides it
     /// and once it has slid fully away, so the shimmer loop stops in both cases.
     pub visible: bool,
-    /// Current horizontal scroll offset and maximum for an overflowing dock strip.
-    pub scroll: f32,
-    pub scroll_max: f32,
 }
 
 struct Label {
@@ -1607,22 +1539,14 @@ impl Label {
             height: brush.height,
         })
     }
-}
 
-/// Children collection that owns a slot: the clipped scrolling strip for
-/// middle icons, or the unclipped content layer for fixed ends/merge/arrows.
-fn slot_layer(
-    content: &ContainerVisual,
-    scroll_layer: &Option<(ContainerVisual, usize, usize)>,
-    index: usize,
-) -> Result<VisualCollection> {
-    if let Some((container, first, last)) = scroll_layer
-        && index >= *first
-        && index < *last
-    {
-        return Ok(container.Children()?);
+    fn update(&mut self, brush: &LabelBrush) -> Result<()> {
+        self.visual.SetBrush(&brush.brush)?;
+        self.visual.SetSize(v2(brush.width, brush.height))?;
+        self.width = brush.width;
+        self.height = brush.height;
+        Ok(())
     }
-    Ok(content.Children()?)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1647,6 +1571,9 @@ pub struct Scene {
     label_gap: f32,
     indicator_size: f32,
     indicator_y: f32,
+    /// Geometry and fill reused when incremental updates add a running indicator.
+    dot_geometry: CompositionEllipseGeometry,
+    dot_brush: CompositionColorBrush,
     frames: [Visual; 3],
     outline: CompositionRoundedRectangleGeometry,
     rim_geometry: CompositionRoundedRectangleGeometry,
@@ -1678,25 +1605,13 @@ pub struct Scene {
     /// The dock glass's looping sweep; stopped whenever the dock is hidden or Windows
     /// animations are off.
     shimmer: Option<Shimmer>,
-    /// Left/right scroll arrow glyphs shown only while the strip overflows.
-    scroll_arrows: Option<(Label, Label)>,
     width: f32,
-    arrow_w: f32,
-    /// Inner content container of the clipped scrolling strip. It is the
-    /// direct parent of the scrolling slots/badges/indicators, so a uniform
-    /// scroll shift can be applied with one transform instead of touching
-    /// every icon visual.
-    scroll_layer: Option<(ContainerVisual, usize, usize)>,
     /// Last applied transform per slot: unchanged slots skip composition calls.
     applied_slots: RefCell<Vec<Option<SlotPaint>>>,
-    /// Last applied uniform shift of the scrolling strip content.
-    scroll_shift_applied: Cell<f32>,
     /// Last applied glass plate geometry (dock glass is static during hover).
     shown_plate: Cell<Option<(f32, f32, f32, f32)>>,
     /// Slot whose hover label is currently visible.
     shown_label: Cell<Option<usize>>,
-    arrow_left_x: f32,
-    arrow_right_x: f32,
 }
 
 impl Scene {
@@ -1716,14 +1631,7 @@ impl Scene {
 
     /// Where the slot is drawn now, along the dock, in dock coordinates.
     pub fn slot_along(&self, index: usize) -> Option<f32> {
-        let mut offset = self.slots.get(index)?.Offset().ok()?;
-        if self
-            .scroll_layer
-            .as_ref()
-            .is_some_and(|(_, first, last)| index >= *first && index < *last)
-        {
-            offset.X += self.scroll_shift_applied.get();
-        }
+        let offset = self.slots.get(index)?.Offset().ok()?;
         let size = self.slots.get(index)?.Size().ok()?;
         // The box's top-left maps from a different dock corner on each edge;
         // its centre maps from its centre on all of them.
@@ -1746,14 +1654,6 @@ impl Scene {
             scale,
             frame,
             shimmer_enabled,
-            scroll_overflow,
-            arrow_w,
-            scroll_first,
-            scroll_last,
-            clip_x,
-            clip_w,
-            arrow_left_x,
-            arrow_right_x,
             ..
         } = *input;
         // Shared panel radius, capped by the dock's own safe growth ratio for
@@ -1814,38 +1714,12 @@ impl Scene {
         merge.SetIsVisible(false)?;
         children.InsertAtTop(&merge)?;
 
-        let scroll_layer = if scroll_overflow && scroll_last > scroll_first && clip_w > 0.5 {
-            // Clip only the scrolling middle strip; fixed ends sit outside it.
-            // Icons still rise above the glass when magnified, so keep plenty
-            // of vertical room in the clip.
-            let container = c.CreateContainerVisual()?;
-            let clip = frame.rect(Rect {
-                x: clip_x,
-                y: -4000.0,
-                width: clip_w,
-                height: layout.height + 8000.0,
-            });
-            let geometry = c.CreateRectangleGeometry()?;
-            geometry.SetSize(v2(clip.width, clip.height))?;
-            geometry.SetOffset(v2(clip.x, clip.y))?;
-            container.SetClip(&c.CreateGeometricClipWithGeometry(&geometry)?)?;
-            let inner = c.CreateContainerVisual()?;
-            container.Children()?.InsertAtTop(&inner)?;
-            children.InsertAtTop(&container)?;
-            Some(inner)
-        } else {
-            None
-        };
         let mut slots = Vec::with_capacity(layout.slots.len());
         let mut badges = Vec::with_capacity(layout.slots.len());
         let mut indicators = Vec::with_capacity(layout.slots.len());
         let mut labels = Vec::with_capacity(layout.slots.len());
-        for (index, (slot, item)) in layout.slots.iter().zip(input.contents).enumerate() {
-            let target = if scroll_layer.is_some() && index >= scroll_first && index < scroll_last {
-                scroll_layer.as_ref().unwrap().Children()?
-            } else {
-                content.Children()?
-            };
+        for (slot, item) in layout.slots.iter().zip(input.contents) {
+            let target = content.Children()?;
             let visual = c.CreateSpriteVisual()?;
             match (slot.kind, item.icon) {
                 (ItemKind::Separator, _) => {
@@ -1887,30 +1761,13 @@ impl Scene {
             .transpose()?;
         for label in &labels {
             if let Some(label) = label {
-                // Labels float above the bar and may extend past the scroll
-                // viewport (e.g. near the right arrow), so they live outside
-                // the clipped scroll layer.
                 content.Children()?.InsertAtTop(&label.visual)?;
             }
         }
         if let Some(label) = &remove_label {
             children.InsertAtTop(&label.visual)?;
         }
-        let scroll_arrows = if scroll_overflow && arrow_w > 0.0 {
-            let ink = if theme.light { Ink::Dark } else { Ink::Light };
-            let left_brush = gfx.text_brush_sized("‹", scale, 24.0, true, ink)?;
-            let right_brush = gfx.text_brush_sized("›", scale, 24.0, true, ink)?;
-            let left = Label::new(c, &left_brush)?;
-            let right = Label::new(c, &right_brush)?;
-            Some((left, right))
-        } else {
-            None
-        };
         layers.InsertAtTop(&content)?;
-        if let Some((left, right)) = &scroll_arrows {
-            layers.InsertAtTop(&left.visual)?;
-            layers.InsertAtTop(&right.visual)?;
-        }
 
         Ok(Self {
             root,
@@ -1920,6 +1777,8 @@ impl Scene {
             label_gap: 8.0 * scale,
             indicator_size,
             indicator_y: indicator_y(layout.height, scale),
+            dot_geometry: dot,
+            dot_brush,
             frames: [shadow_host.cast()?, glass.cast()?, rim.cast()?],
             outline,
             rim_geometry,
@@ -1941,17 +1800,286 @@ impl Scene {
             labels,
             remove_label,
             shimmer,
-            scroll_arrows,
             width: layout.width,
-            arrow_w: if scroll_overflow { arrow_w } else { 0.0 },
-            scroll_layer: scroll_layer.map(|container| (container, scroll_first, scroll_last)),
             applied_slots: RefCell::new(vec![None; layout.slots.len()]),
-            scroll_shift_applied: Cell::new(0.0),
             shown_plate: Cell::new(None),
             shown_label: Cell::new(None),
-            arrow_left_x: if scroll_overflow { arrow_left_x } else { 0.0 },
-            arrow_right_x: if scroll_overflow { arrow_right_x } else { 0.0 },
         })
+    }
+
+    /// Reconciles the existing visual tree in place after entries are added,
+    /// removed, reordered, or change their running flags. The glass, shadow,
+    /// root and every unchanged icon visual are kept; only new entries create
+    /// new composition visuals. `mapping[i]` is the old slot index reused by
+    /// new slot `i` (same stable entry id), if any.
+    pub fn reconcile(
+        &mut self,
+        gfx: &Gfx,
+        layout: &Layout,
+        frame: DockFrame,
+        contents: &[SlotContent<'_>],
+        mapping: &[Option<usize>],
+        remove_label: Option<&LabelBrush>,
+    ) -> Result<()> {
+        let n = layout.slots.len();
+        debug_assert_eq!(contents.len(), n);
+        debug_assert_eq!(mapping.len(), n);
+        let c = &gfx.compositor;
+        let theme = self.attention_theme;
+        let children = self.content.Children()?;
+
+        let mut old_slots: Vec<Option<SpriteVisual>> =
+            std::mem::take(&mut self.slots).into_iter().map(Some).collect();
+        let mut old_badges = std::mem::take(&mut self.badges);
+        let mut old_indicators = std::mem::take(&mut self.indicators);
+        let mut old_labels = std::mem::take(&mut self.labels);
+        let mut old_overlays = std::mem::take(&mut self.overlays);
+        let mut old_counts = std::mem::take(&mut self.counts);
+        let mut old_progress = std::mem::take(&mut self.progress);
+        let mut old_attention = std::mem::take(&mut self.attention);
+
+        for visual in old_slots.iter().flatten() {
+            let _ = children.Remove(visual);
+        }
+        for visual in old_badges.iter().flatten() {
+            let _ = children.Remove(visual);
+        }
+        for visual in old_indicators.iter().flatten() {
+            let _ = children.Remove(visual);
+        }
+        for label in old_labels.iter().flatten() {
+            let _ = children.Remove(&label.visual);
+        }
+        for (_, visual) in old_overlays.iter().flatten() {
+            let _ = children.Remove(visual);
+        }
+        for (_, visual, _) in old_counts.iter().flatten() {
+            let _ = children.Remove(visual);
+        }
+        for bar in old_progress.iter().flatten() {
+            let _ = children.Remove(&bar.visual);
+        }
+        for notice in old_attention.iter().flatten() {
+            let _ = children.Remove(&notice.visual);
+        }
+
+        let mut slots = Vec::with_capacity(n);
+        let mut badges = Vec::with_capacity(n);
+        let mut indicators = Vec::with_capacity(n);
+        let mut labels = Vec::with_capacity(n);
+        let mut overlays = Vec::with_capacity(n);
+        let mut counts = Vec::with_capacity(n);
+        let mut progress = Vec::with_capacity(n);
+        let mut attention = Vec::with_capacity(n);
+
+        for i in 0..n {
+            let slot = &layout.slots[i];
+            let item = contents.get(i).copied().unwrap_or_default();
+            let oi = mapping.get(i).copied().flatten();
+
+            let reused_slot = oi.and_then(|oi| old_slots.get_mut(oi).and_then(Option::take));
+            let visual = if let Some(visual) = reused_slot {
+                match slot.kind {
+                    ItemKind::Separator => {
+                        visual.SetBrush(&c.CreateColorBrushWithColor(theme.separator)?)?;
+                    }
+                    ItemKind::Icon => {
+                        if let Some(icon) = item.icon {
+                            visual.SetBrush(icon)?;
+                        }
+                    }
+                }
+                visual
+            } else {
+                let visual = c.CreateSpriteVisual()?;
+                match slot.kind {
+                    ItemKind::Separator => {
+                        visual.SetBrush(&c.CreateColorBrushWithColor(theme.separator)?)?;
+                    }
+                    ItemKind::Icon => {
+                        if let Some(icon) = item.icon {
+                            visual.SetBrush(icon)?;
+                        }
+                    }
+                }
+                visual
+            };
+            children.InsertAtTop(&visual)?;
+            slots.push(visual);
+
+            let old_badge = oi.and_then(|oi| old_badges.get_mut(oi).and_then(Option::take));
+            let badge = match (old_badge, item.badge) {
+                (Some(badge), Some(brush)) => {
+                    badge.SetBrush(brush)?;
+                    Some(badge)
+                }
+                (None, Some(brush)) => {
+                    let badge = c.CreateSpriteVisual()?;
+                    badge.SetBrush(brush)?;
+                    Some(badge)
+                }
+                _ => None,
+            };
+            if let Some(badge) = &badge {
+                children.InsertAtTop(badge)?;
+            }
+            badges.push(badge);
+
+            let old_indicator = oi.and_then(|oi| old_indicators.get_mut(oi).and_then(Option::take));
+            let indicator = if item.running {
+                let indicator = if let Some(indicator) = old_indicator {
+                    indicator
+                } else {
+                    let shape = c.CreateSpriteShapeWithGeometry(&self.dot_geometry)?;
+                    shape.SetFillBrush(&self.dot_brush)?;
+                    let visual = c.CreateShapeVisual()?;
+                    visual.SetSize(v2(self.indicator_size, self.indicator_size))?;
+                    visual.Shapes()?.Append(&shape)?;
+                    visual
+                };
+                indicator.SetIsVisible(true)?;
+                children.InsertAtTop(&indicator)?;
+                Some(indicator)
+            } else {
+                None
+            };
+            indicators.push(indicator);
+
+            let old_label = oi.and_then(|oi| old_labels.get_mut(oi).and_then(Option::take));
+            let label = match (old_label, item.label) {
+                (Some(mut label), Some(brush)) => {
+                    label.update(brush)?;
+                    label.visual.SetIsVisible(false)?;
+                    Some(label)
+                }
+                (None, Some(brush)) => Some(Label::new(c, brush)?),
+                _ => None,
+            };
+            labels.push(label);
+
+            overlays.push(oi.and_then(|oi| old_overlays.get_mut(oi).and_then(Option::take)));
+            counts.push(oi.and_then(|oi| old_counts.get_mut(oi).and_then(Option::take)));
+            progress.push(oi.and_then(|oi| old_progress.get_mut(oi).and_then(Option::take)));
+            attention.push(oi.and_then(|oi| old_attention.get_mut(oi).and_then(Option::take)));
+        }
+
+        // Labels float above the icons, as in `build`.
+        for label in labels.iter().flatten() {
+            children.InsertAtTop(&label.visual)?;
+        }
+        for (_, visual) in overlays.iter().flatten() {
+            children.InsertAtTop(visual)?;
+        }
+        for (_, visual, _) in counts.iter().flatten() {
+            children.InsertAtTop(visual)?;
+        }
+        for bar in progress.iter().flatten() {
+            children.InsertAtTop(&bar.visual)?;
+        }
+        for notice in attention.iter().flatten() {
+            children.InsertAtTop(&notice.visual)?;
+        }
+
+        match (&mut self.remove_label, remove_label) {
+            (Some(label), Some(brush)) => label.update(brush)?,
+            (None, Some(brush)) => {
+                let label = Label::new(c, brush)?;
+                let layers = self.root.Children()?;
+                layers.InsertAtTop(&label.visual)?;
+                // Keep remove_label below the content layer, as in `build`.
+                let _ = layers.Remove(&self.content);
+                layers.InsertAtTop(&self.content)?;
+                self.remove_label = Some(label);
+            }
+            (Some(_), None) => {
+                if let Some(label) = self.remove_label.take() {
+                    let _ = self.root.Children()?.Remove(&label.visual);
+                }
+            }
+            (None, None) => {}
+        }
+
+        self.frame = frame;
+        self.width = layout.width;
+        self.height = layout.height;
+        self.indicator_y = indicator_y(layout.height, self.scale);
+        self.slots = slots;
+        self.badges = badges;
+        self.indicators = indicators;
+        self.labels = labels;
+        self.overlays = overlays;
+        self.counts = counts;
+        self.progress = progress;
+        self.attention = attention;
+        self.applied_slots = RefCell::new(vec![None; n]);
+        self.shown_plate = Cell::new(None);
+        self.shown_label = Cell::new(None);
+        self.raised = Cell::new(None);
+        Ok(())
+    }
+
+    /// Updates individual slots after async icon/label assets become ready.
+    /// Only the affected sprite brushes/labels change; the scene, layout and
+    /// all other icon visuals stay untouched.
+    pub fn update_contents(
+        &mut self,
+        c: &Compositor,
+        updates: &[(usize, SlotContent<'_>)],
+    ) -> Result<()> {
+        let children = self.content.Children()?;
+        for (index, item) in updates {
+            let i = *index;
+            if i >= self.slots.len() {
+                continue;
+            }
+            if let Some(icon) = item.icon {
+                self.slots[i].SetBrush(icon)?;
+            }
+            match (self.badges.get_mut(i), item.badge) {
+                (Some(slot), Some(brush)) => match slot {
+                    Some(badge) => {
+                        badge.SetBrush(brush)?;
+                    }
+                    None => {
+                        let badge = c.CreateSpriteVisual()?;
+                        badge.SetBrush(brush)?;
+                        children.InsertAtTop(&badge)?;
+                        *slot = Some(badge);
+                    }
+                },
+                (Some(slot), None) => {
+                    if let Some(badge) = slot.take() {
+                        let _ = children.Remove(&badge);
+                    }
+                }
+                _ => {}
+            }
+            match (self.labels.get_mut(i), item.label) {
+                (Some(slot), Some(brush)) => match slot {
+                    Some(label) => label.update(brush)?,
+                    None => {
+                        let label = Label::new(c, brush)?;
+                        children.InsertAtTop(&label.visual)?;
+                        *slot = Some(label);
+                    }
+                },
+                (Some(slot), None) => {
+                    if let Some(label) = slot.take() {
+                        let _ = children.Remove(&label.visual);
+                    }
+                }
+                _ => {}
+            }
+            if self.shown_label.get() == Some(i)
+                && let Some(Some(label)) = self.labels.get(i)
+            {
+                label.visual.SetIsVisible(true)?;
+            }
+            if let Some(paint) = self.applied_slots.borrow_mut().get_mut(i) {
+                *paint = None;
+            }
+        }
+        Ok(())
     }
 
     /// Changes only badge visuals: notifications never rebuild the layout or
@@ -1963,7 +2091,7 @@ impl Scene {
         gfx: &Gfx,
         images: impl Iterator<Item = Option<Rc<IconImage>>>,
     ) -> Result<()> {
-        let (content, scroll_layer) = (&self.content, &self.scroll_layer);
+        let content = &self.content;
         for (index, (slot, image)) in self.overlays.iter_mut().zip(images).enumerate() {
             let same = match (slot.as_ref(), image.as_ref()) {
                 (Some((old, _)), Some(new)) => Rc::ptr_eq(old, new),
@@ -1974,7 +2102,7 @@ impl Scene {
                 continue;
             }
             if let Some((_, visual)) = slot.take() {
-                slot_layer(content, scroll_layer, index)?.Remove(&visual)?;
+                content.Children()?.Remove(&visual)?;
             }
             if let Some(image) = image {
                 let c = &gfx.compositor;
@@ -1982,7 +2110,7 @@ impl Scene {
                 brush.SetStretch(CompositionStretch::Uniform)?;
                 let visual = c.CreateSpriteVisual()?;
                 visual.SetBrush(&brush)?;
-                slot_layer(content, scroll_layer, index)?.InsertAtTop(&visual)?;
+                content.Children()?.InsertAtTop(&visual)?;
                 *slot = Some((image, visual));
             }
         }
@@ -1997,20 +2125,20 @@ impl Scene {
         gfx: &Gfx,
         badges: impl Iterator<Item = Option<Badge>>,
     ) -> Result<()> {
-        let (content, scroll_layer) = (&self.content, &self.scroll_layer);
+        let content = &self.content;
         for (index, (slot, badge)) in self.counts.iter_mut().zip(badges).enumerate() {
             if slot.as_ref().map(|(shown, _, _)| *shown) == badge {
                 continue;
             }
             if let Some((_, visual, _)) = slot.take() {
-                slot_layer(content, scroll_layer, index)?.Remove(&visual)?;
+                content.Children()?.Remove(&visual)?;
             }
             if let Some(badge) = badge {
                 let drawn = gfx.badge_brush(&badge.text(), self.attention_theme.light)?;
                 drawn.brush.SetStretch(CompositionStretch::Fill)?;
                 let visual = gfx.compositor.CreateSpriteVisual()?;
                 visual.SetBrush(&drawn.brush)?;
-                slot_layer(content, scroll_layer, index)?.InsertAtTop(&visual)?;
+                content.Children()?.InsertAtTop(&visual)?;
                 *slot = Some((badge, visual, drawn.width / drawn.height));
             }
         }
@@ -2070,7 +2198,7 @@ impl Scene {
         gfx: &Gfx,
         bars: impl Iterator<Item = Option<Progress>>,
     ) -> Result<()> {
-        let (content, scroll_layer) = (&self.content, &self.scroll_layer);
+        let content = &self.content;
         for (index, (slot, progress)) in self.progress.iter_mut().zip(bars).enumerate() {
             match (slot.as_mut(), progress) {
                 (Some(bar), Some(progress)) => bar.show(gfx, progress)?,
@@ -2078,12 +2206,12 @@ impl Scene {
                     let bar = ProgressBar::new(gfx, progress)?;
                     // Hidden until the next frame places it.
                     bar.visual.SetOpacity(0.0)?;
-                    slot_layer(content, scroll_layer, index)?.InsertAtTop(&bar.visual)?;
+                    content.Children()?.InsertAtTop(&bar.visual)?;
                     *slot = Some(bar);
                 }
                 (Some(_), None) => {
                     if let Some(bar) = slot.take() {
-                        slot_layer(content, scroll_layer, index)?.Remove(&bar.visual)?;
+                        content.Children()?.Remove(&bar.visual)?;
                     }
                 }
                 (None, None) => {}
@@ -2094,11 +2222,11 @@ impl Scene {
     }
 
     pub fn set_attention(&mut self, gfx: &Gfx, pending: impl Iterator<Item = bool>) -> Result<()> {
-        let (content, scroll_layer) = (&self.content, &self.scroll_layer);
+        let content = &self.content;
         for (index, (notice, on)) in self.attention.iter_mut().zip(pending).enumerate() {
             if on && notice.is_none() {
                 let badge = AttentionBadge::new(gfx, self.attention_theme)?;
-                slot_layer(content, scroll_layer, index)?.InsertAtTop(&badge.visual)?;
+                content.Children()?.InsertAtTop(&badge.visual)?;
                 *notice = Some(badge);
             }
             if let Some(badge) = notice {
@@ -2123,46 +2251,11 @@ impl Scene {
             slide,
             snap,
             visible,
-            scroll,
-            scroll_max,
         } = *frame;
         let fit = |value: f32| if snap { value.round() } else { value };
         let place = |rect: Rect| self.frame.rect(rect);
         let (slide_x, slide_y) = self.frame.outward(slide);
         self.root.SetOffset(v3(slide_x, slide_y))?;
-        if let Some((left, right)) = &self.scroll_arrows {
-            let left_on = scroll > 0.5;
-            let right_on = scroll < scroll_max - 0.5;
-            let y = (self.height - left.height) / 2.0;
-            let left_rect = place(Rect {
-                x: self.arrow_left_x + (self.arrow_w - left.width) / 2.0,
-                y,
-                width: left.width,
-                height: left.height,
-            });
-            let right_rect = place(Rect {
-                x: self.arrow_right_x + (self.arrow_w - right.width) / 2.0,
-                y,
-                width: right.width,
-                height: right.height,
-            });
-            left.visual.SetIsVisible(true)?;
-            left.visual.SetOffset(v3(fit(left_rect.x), fit(left_rect.y)))?;
-            left.visual.SetOpacity(if left_on { 0.92 } else { 0.28 })?;
-            right.visual.SetIsVisible(true)?;
-            right.visual.SetOffset(v3(fit(right_rect.x), fit(right_rect.y)))?;
-            right.visual.SetOpacity(if right_on { 0.92 } else { 0.28 })?;
-        }
-        // Scroll offset and edge-anchor correction are both a uniform
-        // translation of the whole scrolling strip: apply them once on the
-        // (fixed-clip-)parented inner container rather than per icon.
-        let strip_offset = state.shift - scroll;
-        if let Some((inner, _, _)) = &self.scroll_layer
-            && (self.scroll_shift_applied.get() - strip_offset).abs() > 0.01
-        {
-            inner.SetOffset(v3(strip_offset, 0.0))?;
-            self.scroll_shift_applied.set(strip_offset);
-        }
         apply_shimmer(self.shimmer.as_ref(), visible)?;
         self.raise(drag.map(|drag| drag.index))?;
         self.place_merge(target.and_then(|index| {
@@ -2198,7 +2291,6 @@ impl Scene {
             self.shown_plate.set(Some(plate_key));
         }
 
-        let scroll_range = self.scroll_layer.as_ref().map(|(_, f, l)| (*f, *l));
         let mut paints = self.applied_slots.borrow_mut();
         for (index, rect) in state.rects.iter().enumerate() {
             let Rect {
@@ -2221,28 +2313,16 @@ impl Scene {
                 width: raw_width,
                 height: raw_height,
             });
-            // Scrolling slots live inside the translated inner container, so
-            // their visual offsets carry only their local coordinates; labels
-            // live outside in window coordinates and use `placed` directly.
-            let in_scroll = scroll_range.is_some_and(|(first, last)| index >= first && index < last);
-            let local = if in_scroll {
-                Rect {
-                    x: placed.x - strip_offset,
-                    ..placed
-                }
-            } else {
-                placed
-            };
             let opacity = match dragged {
                 Some(drag) if drag.removing => 0.55,
                 Some(drag) if drag.ghost => 0.35,
                 _ => 1.0,
             };
             let key = SlotPaint {
-                x: local.x,
-                y: local.y,
-                width: local.width,
-                height: local.height,
+                x: placed.x,
+                y: placed.y,
+                width: placed.width,
+                height: placed.height,
                 opacity,
                 indicator: dragged.is_none(),
                 dragging: dragged.is_some(),
@@ -2263,22 +2343,13 @@ impl Scene {
                 y,
                 width,
                 height,
-            } = local;
-            // In dock coordinates up to here; from here on, in the window.
+            } = placed;
             let dot = place(Rect {
                 x: dx + (raw_width - self.indicator_size) / 2.0,
                 y: self.indicator_y,
                 width: self.indicator_size,
                 height: self.indicator_size,
             });
-            let dot = if in_scroll {
-                Rect {
-                    x: dot.x - strip_offset,
-                    ..dot
-                }
-            } else {
-                dot
-            };
 
             if let Some(visual) = self.slots.get(index) {
                 visual.SetOffset(v3(fit(x), fit(y)))?;
@@ -2406,7 +2477,7 @@ impl Scene {
             return Ok(());
         }
         if let Some(visual) = index.and_then(|index| self.slots.get(index)) {
-            let children = slot_layer(&self.content, &self.scroll_layer, index.unwrap())?;
+            let children = self.content.Children()?;
             children.Remove(visual)?;
             children.InsertAtTop(visual)?;
             if let Some(Some(badge)) = index.and_then(|index| self.badges.get(index)) {

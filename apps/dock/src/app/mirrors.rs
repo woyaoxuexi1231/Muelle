@@ -189,7 +189,7 @@ impl DockMirror {
         let state = stage.magnified(self.cursor, self.amount.value);
         self.hovered = self
             .hovering
-            .then(|| stage.hit_icon(&state, self.cursor, stage.gap))
+            .then(|| state.icon_at(&stage.layout, self.cursor, stage.gap))
             .flatten()
             .filter(|&i| i < entries_len);
         let lifts = vec![0.0; entries_len];
@@ -203,8 +203,6 @@ impl DockMirror {
             slide: self.slide.value,
             snap: at_rest,
             visible: on_screen,
-            scroll: 0.0,
-            scroll_max: 0.0,
         })
     }
 }
@@ -472,14 +470,6 @@ impl App {
                 frame: window_frame,
                 shimmer_enabled: self.config.dock_shimmer,
                 remove_label: self.remove_label.as_ref(),
-                scroll_overflow: false,
-                arrow_w: 0.0,
-                scroll_first: 0,
-                scroll_last: 0,
-                clip_x: 0.0,
-                clip_w: 0.0,
-                arrow_left_x: 0.0,
-                arrow_right_x: 0.0,
             },
         )?;
         let enter = px(ENTER_HALO);
@@ -526,15 +516,6 @@ impl App {
             weather_place: None,
             clock_place: None,
             layout: dock,
-            scroll: Spring::at(0.0, 18.0),
-            scroll_max: 0.0,
-            arrow_w: 0.0,
-            scroll_first: 0,
-            scroll_last: 0,
-            middle_layout: None,
-            middle_origin: 0.0,
-            arrow_left_x: 0.0,
-            arrow_right_x: 0.0,
         };
         let mirror = &mut self.dock_mirrors[index];
         mirror.target.SetRoot(&stage.scene.root)?;
@@ -690,7 +671,7 @@ impl App {
         unsafe { GetCursorPos(&mut point).ok()? };
         let (along, _) = stage.to_dock(point);
         let state = stage.magnified(along, mirror.amount.value);
-        let idx = stage.hit_icon(&state, along, stage.gap)?;
+        let idx = state.icon_at(&stage.layout, along, stage.gap)?;
         stage
             .key
             .entries
@@ -710,7 +691,7 @@ impl App {
         let state = stage.magnified(along, mirror.amount.value);
         let rect = state
             .rects
-            .get(stage.hit_icon(&state, along, stage.gap)?)?;
+            .get(state.icon_at(&stage.layout, along, stage.gap)?)?;
         Some(stage.start_anchor(*rect))
     }
 

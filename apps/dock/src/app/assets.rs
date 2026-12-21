@@ -5,7 +5,7 @@ use muelle_config::{ExplorerIcon, IconPlate, StartIcon};
 use muelle_core::frame::DockEdge;
 use muelle_shell::{icons::IconImage, recycle_bin, tracker};
 
-use crate::{assets::fallback_name, strings::text};
+use crate::{assets::fallback_name, scene::SlotContent, strings::text};
 
 use super::{
     App, Asset, GROUP_LABEL_CHARS, Role, START_ID, TRAY_PANEL_ID, WINDOW_TITLE_CHARS, preferences::explorer_id,
@@ -334,6 +334,66 @@ impl App {
         }
         if self.prune_duplicate_recent(std::time::Instant::now()) {
             super::preferences::save_settings(&self.roster, &self.config);
+        }
+        // Fast path: with no mirror scenes, patch only the slots whose icon
+        // or name became ready. The layout, glass, shadow and all other icon
+        // visuals stay untouched, and no second scene rebuild is triggered.
+        if self.dock_mirrors.is_empty()
+            && self.stage.is_some()
+            && let Some((scale, look, wanted, edge)) = self.assets_for
+        {
+            self.prepare_assets(wanted, scale, look, edge);
+            let mut changed: Vec<String> = loaded.iter().cloned().collect();
+            changed.extend(groups.iter().cloned());
+            let window_changes: Vec<String> = self
+                .windows
+                .iter()
+                .filter(|window| loaded.contains(&window.app_id))
+                .map(|window| super::window_id(window.hwnd))
+                .collect();
+            changed.extend(window_changes);
+            let updates: Vec<(usize, SlotContent<'_>)> = self
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(_, entry)| {
+                    entry
+                        .id
+                        .as_deref()
+                        .is_some_and(|id| changed.iter().any(|changed| changed == id))
+                })
+                .filter_map(|(index, entry)| {
+                    let asset = entry.id.as_ref().and_then(|id| self.assets.get(id));
+                    let badge = entry
+                        .id
+                        .as_deref()
+                        .and_then(window_of)
+                        .and_then(|hwnd| self.windows.iter().find(|window| window.hwnd == hwnd))
+                        .and_then(|window| self.assets.get(&window.app_id))
+                        .and_then(|asset| asset.icon.as_ref());
+                    let item = SlotContent {
+                        icon: asset.and_then(|asset| asset.icon.as_ref()),
+                        label: asset.and_then(|asset| asset.label.as_ref()),
+                        running: entry.running && self.config.show_indicators,
+                        badge,
+                    };
+                    Some((index, item))
+                })
+                .collect();
+            let updated = !updates.is_empty();
+            if updated {
+                if let Some(stage) = &mut self.stage {
+                    stage
+                        .scene
+                        .update_contents(&self.gfx.compositor, &updates)?;
+                }
+            }
+            if updated {
+                self.sync_badge_visuals()?;
+                self.render()?;
+            }
+            self.update_menu_bar_app()?;
+            return Ok(());
         }
         // Mirror scenes also retained the previous placeholder/brush. Their
         // entries can stay identical while an icon finishes loading.
