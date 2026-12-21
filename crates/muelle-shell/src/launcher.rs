@@ -20,7 +20,8 @@ use windows::{
             Com::CoTaskMemFree,
             Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX, SetErrorMode},
             Threading::{
-                GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+                AttachThreadInput, GetCurrentProcess, GetCurrentThreadId, OpenProcess,
+                OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
             },
         },
         UI::{
@@ -36,7 +37,7 @@ use windows::{
                 SHOpenFolderAndSelectItems, SHParseDisplayName, ShellExecuteExW,
             },
             WindowsAndMessaging::{
-                ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GA_ROOT, GUI_INMENUMODE,
+                ASFW_ANY, AllowSetForegroundWindow, BringWindowToTop, FindWindowW, GA_ROOT, GUI_INMENUMODE,
                 GUI_POPUPMENUMODE, GUITHREADINFO, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
                 GetForegroundWindow, GetGUIThreadInfo, GetShellWindow, GetWindowLongPtrW,
                 GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
@@ -1742,10 +1743,42 @@ unsafe fn bring_to_front(hwnd: HWND) -> bool {
         return true;
     }
     // Foreground lock can refuse SetForegroundWindow after remote sessions,
-    // shell restarts or when another app owns the lock. SwitchToThisWindow is
-    // the same path Alt+Tab uses and still raises the requested window.
-    unsafe { SwitchToThisWindow(hwnd, true) };
-    unsafe { GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd).as_bool() }
+    // shell restarts or when another app owns the lock. Briefly share input
+    // queues with the foreground and target threads (the documented way to
+    // satisfy the lock), then restore them; fall back to the Alt+Tab switch.
+    unsafe {
+        let foreground = GetForegroundWindow();
+        let current = GetCurrentThreadId();
+        let foreground_thread = if foreground.0.is_null() {
+            0
+        } else {
+            GetWindowThreadProcessId(foreground, None)
+        };
+        let target_thread = GetWindowThreadProcessId(hwnd, None);
+        let attach_foreground = foreground_thread != 0
+            && foreground_thread != current
+            && foreground_thread != target_thread;
+        let attach_target = target_thread != 0 && target_thread != current;
+        if attach_foreground {
+            let _ = AttachThreadInput(current, foreground_thread, true);
+        }
+        if attach_target {
+            let _ = AttachThreadInput(current, target_thread, true);
+        }
+        let raised = SetForegroundWindow(hwnd).as_bool();
+        let _ = BringWindowToTop(hwnd);
+        if attach_target {
+            let _ = AttachThreadInput(current, target_thread, false);
+        }
+        if attach_foreground {
+            let _ = AttachThreadInput(current, foreground_thread, false);
+        }
+        if raised || GetForegroundWindow() == hwnd {
+            return true;
+        }
+        SwitchToThisWindow(hwnd, true);
+        GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd).as_bool()
+    }
 }
 
 /// Stack peers beneath the confirmed foreground window, never above it.

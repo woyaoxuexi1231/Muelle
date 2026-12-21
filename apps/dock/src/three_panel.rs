@@ -160,26 +160,57 @@ impl Glass {
     }
 }
 
-/// The wallpaper shell around the stage plus the frosted plate between the
-/// wallpaper and the desktop icons.
+/// Three-panel stage shell: the wallpaper frame around the middle work area
+/// plus the frosted plate between the wallpaper and the desktop icons.
+/// Fully event-driven and gated on shell readiness so a transient work area
+/// during startup / Guard taskbar recovery can never paint a bogus full-screen
+/// frame.
 #[derive(Default)]
-pub struct WindowCorners {
+pub struct ThreePanel {
     frame: Option<Frame>,
     glass: Option<Glass>,
     wallpaper: Option<Wallpaper>,
     /// (mtime nanos, length) of TranscodedWallpaper the cached wallpaper came from.
     wallpaper_sig: Option<(u128, u64)>,
+    /// False until the dock, menu bar and side AppBars have all reserved their
+    /// initial strips; the overlay stays hidden before that.
+    ready: bool,
 }
 
-impl WindowCorners {
+impl ThreePanel {
     /// Called from the dock's timer (about every 120 ms): keeps the shell
     /// above ordinary windows (below the dock's visual window) and rebuilds it
     /// when the stage, bar or screen geometry changes. While a true full-screen
     /// app is in front (video, game, presentation) the whole shell hides so the
     /// app covers the display edge to edge.
-    pub fn tick(&mut self, fullscreen: bool) {
-        if fullscreen {
+    /// Marks the shell ready once all three-panel AppBar reservations are in
+    /// place. The first paint happens only after this, eliminating the startup
+    /// frame painted against a half-reserved work area.
+    pub fn set_ready(&mut self, ready: bool) {
+        if ready && !self.ready {
+            self.ready = true;
+            self.invalidate();
+        } else if !ready {
+            self.ready = false;
+            self.hide();
+        }
+    }
 
+    /// Drops cached geometry/wallpaper and forces the overlay to be raised
+    /// again on the next tick. Called on work-area, display, DPI, wallpaper
+    /// and session-unlock transitions (including Guard taskbar recovery).
+    pub fn invalidate(&mut self) {
+        if let Some(frame) = self.frame.as_mut() {
+            frame.key = None;
+            frame.shown = false;
+        }
+        if let Some(glass) = self.glass.as_mut() {
+            glass.key = None;
+        }
+    }
+
+    pub fn tick(&mut self, fullscreen: bool) {
+        if !self.ready || fullscreen {
             self.hide();
             return;
         }
@@ -188,7 +219,16 @@ impl WindowCorners {
             return;
         };
         let stage = work_area();
-        if stage.right <= stage.left || stage.bottom <= stage.top {
+        // A valid stage is strictly inset from every screen edge (top bar,
+        // dock and side gutters reserved). Anything else is a transient work
+        // area; hiding is safer than masking apps with a full-screen wallpaper.
+        if stage.left <= monitor.screen.left
+            || stage.top <= monitor.screen.top
+            || stage.right >= monitor.screen.right
+            || stage.bottom >= monitor.screen.bottom
+            || stage.right - stage.left < 320
+            || stage.bottom - stage.top < 200
+        {
             self.hide();
             return;
         }

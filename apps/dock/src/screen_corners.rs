@@ -77,7 +77,7 @@ pub fn raise_above() {
             );
         }
     }
-    crate::window_corners::settle();
+    crate::three_panel::settle();
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

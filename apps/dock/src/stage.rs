@@ -1,6 +1,7 @@
-//! Fixed three-zone desktop layout shared by the shell pieces: the floating
-//! menu bar on top, a rounded stage in the middle where windows live, and the
-//! dock below.
+//! Three-panel desktop layout shared by the shell pieces: the floating menu
+//! bar on top, the rounded stage in the middle where windows live, and the
+//! dock below. This module owns the panel geometry constants and the side
+//! gutter reservations; rendering and lifecycle live in `three_panel`.
 //!
 //! The stage is the system work area. The menu bar and the dock already
 //! reserve their strips through AppBars; this module reserves the narrow
@@ -36,16 +37,6 @@ pub const SHELL_RADIUS_LOGICAL: f32 = 16.0;
 
 /// The stage's corner radius, in logical pixels at 96 DPI.
 pub const STAGE_RADIUS_LOGICAL: f32 = SHELL_RADIUS_LOGICAL;
-
-/// Fork layout: the status bar sits at the bottom of the screen, the dock
-/// floats directly above it and the window stage takes the space above both.
-/// Distance from the bottom screen edge to the dock's bottom edge when the
-/// status bar is below it: bottom gap + status-bar height + gap.
-pub fn bottom_stack_margin(scale: f32) -> f32 {
-    let gap = (GAP_LOGICAL * scale).round();
-    let bar = (SHELL_RADIUS_LOGICAL * 2.0 * scale).round();
-    bar + 2.0 * gap
-}
 
 const EDGE_CLASS: windows::core::PCWSTR = w!("MuelleStageEdge");
 

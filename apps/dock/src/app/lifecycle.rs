@@ -365,7 +365,7 @@ pub fn run() -> Result<()> {
             dock_mirrors: Vec::new(),
             desktop_corner: None,
             screen_corners: None,
-            window_corners: crate::window_corners::WindowCorners::default(),
+            three_panel: crate::three_panel::ThreePanel::default(),
             stage_edges: None,
             edge_watch: None,
             dock_display,
@@ -749,6 +749,10 @@ impl App {
                 eprintln!("muelle: atenuar la barra de otras pantallas: {error:#}");
             }
         }
+        // All AppBar strips (dock, menu bar, side gutters) are now reserved:
+        // the three-panel overlay may paint against the final work area.
+        self.three_panel.set_ready(true);
+        self.three_panel.tick(self.fullscreen);
         muelle_shell::log::line(&format!(
             "inicio: barra superior lista en {} ms, tras el primer fotograma del Dock",
             started.elapsed().as_millis()

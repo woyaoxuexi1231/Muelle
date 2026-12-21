@@ -53,7 +53,7 @@ mod tray_panel;
 mod usage;
 mod wifi;
 mod weather;
-mod window_corners;
+mod three_panel;
 
 use std::env;
 

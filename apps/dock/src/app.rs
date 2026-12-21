@@ -1166,7 +1166,7 @@ pub(crate) struct App {
     /// Rounded screen-corner masks drawn by the dock itself.
     screen_corners: Option<crate::screen_corners::ScreenCorners>,
     /// Rounded corner masks painted over the foreground maximized window.
-    window_corners: crate::window_corners::WindowCorners,
+    three_panel: crate::three_panel::ThreePanel,
     /// Side gutters that keep the maximized stage inset from the screen edges.
     stage_edges: Option<crate::stage::StageEdges>,
     edge_watch: Option<EdgeWatch>,

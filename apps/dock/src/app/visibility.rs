@@ -989,7 +989,7 @@ impl App {
         // full-screen app; otherwise its topmost wallpaper mask clips the app
         // back into the rounded stage.
         let fullscreen_now = self.fullscreen;
-        self.window_corners.tick(fullscreen_now);
+        self.three_panel.tick(fullscreen_now);
         if !fullscreen
             && (!bar_display_fullscreen || self.desktop_corner.is_none())
             && (!bar_fullscreen || self.menubar.is_none())

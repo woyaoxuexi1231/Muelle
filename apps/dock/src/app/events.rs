@@ -997,7 +997,11 @@ pub(super) unsafe extern "system" fn wndproc(
             // SAFETY: `hwnd` is this live window on its owning UI thread.
             unsafe { SetTimer(Some(hwnd), BIN_TIMER, BIN_DELAY_MS, None) };
         }
-        WM_SETTINGCHANGE if w.0 == SPI_SETWORKAREA => {}
+        WM_SETTINGCHANGE if w.0 == SPI_SETWORKAREA => with_app("área de trabajo", |app| {
+            app.three_panel.invalidate();
+            app.three_panel.tick(app.fullscreen);
+            Ok(())
+        }),
         WM_SETTINGCHANGE if w.0 == SPI_SETDESKWALLPAPER.0 as usize => {
             // FindWindow can return either dock HWND. Both must accept Settings'
             // notification; broadcast duplicates share one queued brush update.
@@ -1029,6 +1033,10 @@ pub(super) unsafe extern "system" fn wndproc(
             // Animation effects can be toggled while the dock idles: re-apply the setting now
             // instead of waiting for a frame that may never come.
             with_app("brillo del dock", |app| app.sync_dock_shimmer());
+            with_app("marco de tres paneles", |app| {
+                app.three_panel.invalidate();
+                Ok(())
+            });
             if matches!(msg, WM_DISPLAYCHANGE | WM_DPICHANGED) {
                 DISPLAYS_CHANGED.store(true, Ordering::Relaxed);
                 with_app("pantalla de la mascota", |app| {
@@ -1164,6 +1172,7 @@ pub(super) unsafe extern "system" fn wndproc(
                 app.weather_locked(false);
                 app.weather_resumed()?;
                 app.arm_welcome();
+                app.three_panel.invalidate();
                 Ok(())
             });
             // SAFETY: `hwnd` is this live window on its owning UI thread.
@@ -1205,7 +1214,7 @@ pub(super) unsafe extern "system" fn wndproc(
         }),
         WM_TIMER if w.0 == WINDOW_CORNER_TIMER => with_app("esquinas de ventana", |app| {
             let fullscreen = app.fullscreen;
-            app.window_corners.tick(fullscreen);
+            app.three_panel.tick(fullscreen);
             Ok(())
         }),
         WM_TIMER if [REFRESH_TIMER, SYNC_TIMER, TASKBAR_TIMER].contains(&w.0) => {
