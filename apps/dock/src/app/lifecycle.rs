@@ -258,7 +258,11 @@ pub fn run() -> Result<()> {
             ..Default::default()
         });
 
-        let base = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        // Activatable so WM_MOUSEACTIVATE -> MA_ACTIVATE can make Muelle foreground
+        // for the click; the armed app action then raises the target while our
+        // process has foreground rights (required on remote-control sessions).
+        // WS_EX_TOOLWINDOW keeps it out of the taskbar and Alt+Tab.
+        let base = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
         let input = CreateWindowExW(
             base | WINDOW_EX_STYLE::default(),
             class,
@@ -385,6 +389,7 @@ pub fn run() -> Result<()> {
             preview: None,
             group_view: None,
             group_was_open: None,
+            pending_click: None,
             folder_stack: None,
             folder_stack_was_open: None,
             ghost: None,

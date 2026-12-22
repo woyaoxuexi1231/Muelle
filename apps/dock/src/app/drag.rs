@@ -20,8 +20,8 @@ use windows::Win32::{
 };
 
 use super::{
-    App, DRAG_TIMER, DROP_RUN, Dragging, DropAction, HIDE_DELAY_MS, HIDE_TIMER, MERGE_SIDE,
-    Outside, REMOVE_DISTANCE, Role, SPRING_DELAY_MS, SPRING_TIMER,
+    App, DRAG_POLL_MS, DRAG_TIMER, DROP_RUN, Dragging, DropAction, HIDE_DELAY_MS, HIDE_TIMER,
+    MERGE_SIDE, Outside, REMOVE_DISTANCE, Role, SPRING_DELAY_MS, SPRING_TIMER,
     input::{escape_cancels_drag, group_is_foreground, primary_button_down},
     preferences::{explorer_id, save_settings},
     window_of,
@@ -56,6 +56,13 @@ impl App {
             if (point.x - press.at.x).abs() > threshold || (point.y - press.at.y).abs() > threshold
             {
                 let id = press.id.clone();
+                // Dragging cancels any armed click and gives focus back to
+                // the app that was in front before the Dock activated for it.
+                if let Some(pending) = self.pending_click.take()
+                    && pending.foreground != 0
+                {
+                    muelle_shell::launcher::activate(&[pending.foreground]);
+                }
                 // A picker the press left open goes once the icon is dragged.
                 self.close_preview();
                 self.drag = Some(Dragging {
@@ -525,8 +532,26 @@ impl App {
         };
         let drag = self.drag.take();
         self.ghost = None;
-        self.stop_drag_input();
         positioned?;
+        if drag.is_none() && self.pending_click.is_some() {
+            // Let poll_drag run the armed action once Muelle is foreground
+            // and the physical button is up. Release capture now, but keep
+            // the polling timer alive (stop_drag_input knows about pending).
+            // SAFETY: Our live input window on this UI thread.
+            unsafe {
+                if GetCapture() == self.input {
+                    let _ = ReleaseCapture();
+                }
+                SetTimer(Some(self.input), DRAG_TIMER, DRAG_POLL_MS, None);
+            }
+            return Ok(None);
+        }
+        if let Some(pending) = self.pending_click.take()
+            && pending.foreground != 0
+        {
+            muelle_shell::launcher::activate(&[pending.foreground]);
+        }
+        self.stop_drag_input();
         let Some(drag) = drag else {
             // A late button-up after polling/cancellation must never launch
             // an app, nor should releasing over a different icon.
@@ -575,7 +600,11 @@ impl App {
         // Never release capture now held by a menu or a different popup.
         // SAFETY: Our timer and the current thread's capture window.
         unsafe {
-            let _ = KillTimer(Some(self.input), DRAG_TIMER);
+            if self.pending_click.is_some() {
+                SetTimer(Some(self.input), DRAG_TIMER, DRAG_POLL_MS, None);
+            } else {
+                let _ = KillTimer(Some(self.input), DRAG_TIMER);
+            }
             // The hide delay may have expired while a press held the dock
             // open. Resume it once capture/polling ends, including cancellation.
             if self.config.hides_automatically() && !self.hovering {
@@ -588,7 +617,7 @@ impl App {
     }
 
     pub(super) fn poll_drag(&mut self) -> Result<Option<Outside>> {
-        if self.press.is_none() && self.drag.is_none() {
+        if self.press.is_none() && self.drag.is_none() && self.pending_click.is_none() {
             self.stop_drag_input();
             return Ok(None);
         }
@@ -601,12 +630,41 @@ impl App {
         };
         let escape_at_press = self.press.as_ref().is_some_and(|press| press.escape_down);
         if escape_cancels_drag(escape, escape_at_press) {
+            if let Some(pending) = self.pending_click.take()
+                && pending.foreground != 0
+            {
+                muelle_shell::launcher::activate(&[pending.foreground]);
+            }
             self.cancel_drag()?;
         } else if !down {
-            // Button-up may still be queued. Resolve the release once here;
-            // on_release consumes the press, so a late message is harmless.
-            return self.on_release();
-        } else {
+            if self.press.is_some() || self.drag.is_some() {
+                // Button-up may still be queued. Resolve the release once here;
+                // on_release consumes the press, so a late message is harmless.
+                return self.on_release();
+            }
+            if let Some(pending) = self.pending_click.take() {
+                let fresh = pending.at.elapsed() <= std::time::Duration::from_millis(3000);
+                // Wait for the input window to finish becoming foreground
+                // before raising the app; otherwise the foreground lock can
+                // still reject the raise during a remote-control session.
+                let foreground_ready = tracker::foreground_window() == self.input.0 as isize
+                    || pending.at.elapsed() >= std::time::Duration::from_millis(500);
+                if fresh && !foreground_ready {
+                    self.pending_click = Some(pending);
+                    return Ok(None);
+                }
+                self.stop_drag_input();
+                if fresh {
+                    return Ok(self.perform_pending_click(pending));
+                }
+                if pending.foreground != 0 {
+                    muelle_shell::launcher::activate(&[pending.foreground]);
+                }
+                return Ok(None);
+            }
+            self.stop_drag_input();
+            return Ok(None);
+        } else if self.press.is_some() || self.drag.is_some() {
             let mut point = POINT::default();
             // SAFETY: Valid output for this query.
             unsafe { GetCursorPos(&mut point)? };
@@ -617,6 +675,25 @@ impl App {
                 .or_else(|| self.press.as_ref().map(|press| press.at));
             if previous != Some(point) {
                 self.on_mouse_move()?;
+            }
+        } else if let Some(pending) = self.pending_click.as_ref() {
+            let mut point = POINT::default();
+            // SAFETY: Valid output for this query and threshold lookup.
+            let (cursor, threshold) = unsafe {
+                GetCursorPos(&mut point)?;
+                (point, GetSystemMetrics(SM_CXDRAG).max(1))
+            };
+            if (cursor.x - pending.origin.x).abs() > threshold
+                || (cursor.y - pending.origin.y).abs() > threshold
+            {
+                // A drag whose button-down message never reached the Dock:
+                // cancel the armed click instead of opening the old icon.
+                if let Some(pending) = self.pending_click.take()
+                    && pending.foreground != 0
+                {
+                    muelle_shell::launcher::activate(&[pending.foreground]);
+                }
+                self.stop_drag_input();
             }
         }
         Ok(None)

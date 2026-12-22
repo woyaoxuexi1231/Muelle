@@ -944,7 +944,7 @@ pub(super) unsafe extern "system" fn wndproc(
             let mouse = ((l.0 >> 16) & 0xFFFF) as u32;
             let activate = matches!(mouse, WM_LBUTTONDOWN | WM_MBUTTONDOWN)
                 && with_app_value("activación por clic", |app| {
-                    Ok(hwnd == app.input && app.activate_for_pointer())
+                    Ok(hwnd == app.input && app.activate_for_pointer(mouse == WM_LBUTTONDOWN))
                 });
             // This is Windows' actual pointer activation negotiation. Preserve
             // the button message so the same click also opens the chosen app.
