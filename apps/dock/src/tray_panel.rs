@@ -19,12 +19,12 @@ use windows::{
         System::Threading::{AttachThreadInput, GetCurrentThreadId},
         UI::{
             HiDpi::GetDpiForWindow,
-            Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, VK_ESCAPE},
+            Input::KeyboardAndMouse::{GetDoubleClickTime, ReleaseCapture, SetCapture, VK_ESCAPE},
             WindowsAndMessaging::{
                 DispatchMessageW, GetForegroundWindow, GetMessageW,
                 GetWindowThreadProcessId, KillTimer, MSG, PostMessageW, PostQuitMessage,
                 SW_SHOWNA, SWP_NOACTIVATE, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow,
-                TranslateMessage, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+                TranslateMessage, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
                 WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NULL, WM_RBUTTONUP, WM_SYSKEYDOWN,
                 WM_TIMER,
             },
@@ -45,6 +45,9 @@ const PAD: f32 = 14.0;
 const HEADER: f32 = 34.0;
 const FOOTER: f32 = 24.0;
 const FOCUS_TIMER: usize = 1;
+/// Closes the panel after a single click once the system double-click window
+/// has passed without a second click on the same icon.
+const CLICK_TIMER: usize = 2;
 
 struct Panel {
     dark: bool,
@@ -191,21 +194,19 @@ fn shorten(text: &str, max: usize) -> String {
 }
 
 /// Shows the tray-apps glass panel above `anchor` (the centre of the Dock's
-/// tray button). Returns `(tray icon id, context)` when an icon was clicked.
+/// tray button). Left clicks invoke `on_click` immediately while the panel
+/// stays open long enough for a double-click; right clicks call `on_context`.
 pub fn show(
     gfx: &Gfx,
     owner: windows::Win32::Foundation::HWND,
     anchor: POINT,
     look: Look,
     icons: &[Icon],
+    on_click: &mut dyn FnMut(u64),
     on_context: &mut dyn FnMut(u64),
-) -> Option<u64> {
-    match run(gfx, owner, anchor, look, icons, on_context) {
-        Ok(picked) => picked,
-        Err(error) => {
-            muelle_shell::log::line(&format!("panel de bandeja: {error:#}"));
-            None
-        }
+) {
+    if let Err(error) = run(gfx, owner, anchor, look, icons, on_click, on_context) {
+        muelle_shell::log::line(&format!("panel de bandeja: {error:#}"));
     }
 }
 
@@ -238,8 +239,9 @@ fn run(
     anchor: POINT,
     look: Look,
     icons: &[Icon],
+    on_click: &mut dyn FnMut(u64),
     on_context: &mut dyn FnMut(u64),
-) -> Result<Option<u64>> {
+) -> Result<()> {
     let scale = muelle_shell::system::monitor_at(anchor)
         .map(|monitor| monitor.scale)
         .unwrap_or_else(|| {
@@ -455,7 +457,7 @@ fn run(
     let footer_top = grid_top
         + if empty { px(46.0) } else { grid_h }
         + (footer_h - px(16.0)) / 2.0;
-    for text in ["左键打开 · 右键更多操作"] {
+    for text in ["单击/双击打开 · 右键更多操作"] {
         let brush = gfx.text_brush_sized(text, scale, 10.5, false, dim_ink)?;
         let group = c.CreateContainerVisual()?;
         menu::add_sprite(
@@ -509,8 +511,10 @@ fn run(
         previous
     };
     let opened = Instant::now();
+    // SAFETY: Read-only system setting query.
+    let double_click = Duration::from_millis(u64::from(unsafe { GetDoubleClickTime() }.max(200)));
     let mut armed = false;
-    let mut picked = None;
+    let mut last_click: Option<(u64, Instant)> = None;
     let mut context_pending = false;
     let mut context_saw_menu = false;
     let mut context_since = Instant::now();
@@ -561,6 +565,9 @@ fn run(
                     // Do not race a just-closed native menu here.
                 }
             }
+            WM_TIMER if own && msg.wParam.0 == CLICK_TIMER => {
+                break;
+            }
             WM_MOUSEMOVE if own => {
                 panel.set_hover(panel.hit_at(x, y));
             }
@@ -568,7 +575,7 @@ fn run(
                 let delta = (msg.wParam.0 >> 16) as i16;
                 panel.scroll_by(delta);
             }
-            WM_LBUTTONDOWN if own => {
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK if own => {
                 if context_pending {
                     context_pending = false;
                     context_saw_menu = false;
@@ -588,14 +595,38 @@ fn run(
                 armed = panel.hit_at(x, y).is_some();
             }
             WM_LBUTTONUP if own => {
-                if armed {
+                let was_armed = armed;
+                armed = false;
+                if was_armed {
                     let inside = x >= 0.0 && y >= 0.0 && x < width && y < height;
                     if !inside {
                         break;
                     }
-                    if let Some(index) = panel.hit_at(x, y) {
-                        picked = icons.get(index).map(|icon| icon.id);
-                        break;
+                    if let Some(index) = panel.hit_at(x, y)
+                        && let Some(icon) = icons.get(index)
+                    {
+                        let now = Instant::now();
+                        let double = last_click.is_some_and(|(id, at)| {
+                            id == icon.id && now.saturating_duration_since(at) <= double_click
+                        });
+                        on_click(icon.id);
+                        if double {
+                            // A double-click is complete: the tray app has been
+                            // invoked twice and the panel can close now.
+                            break;
+                        }
+                        last_click = Some((icon.id, now));
+                        // Stay open briefly so the second click of a double-click
+                        // still lands on this panel instead of dismissing it.
+                        // SAFETY: Our own live window on this thread.
+                        unsafe {
+                            SetTimer(
+                                Some(hwnd),
+                                CLICK_TIMER,
+                                double_click.as_millis() as u32 + 40,
+                                None,
+                            );
+                        }
                     }
                 }
             }
@@ -604,6 +635,7 @@ fn run(
                     && let Some(icon) = icons.get(index)
                 {
                     on_context(icon.id);
+                    last_click = None;
                     context_pending = true;
                     context_saw_menu = false;
                     context_since = Instant::now();
@@ -611,6 +643,7 @@ fn run(
                     // SAFETY: Our own live window; poll the guard a little
                     // faster while a native context menu is coming and going.
                     unsafe {
+                        let _ = KillTimer(Some(hwnd), CLICK_TIMER);
                         SetTimer(Some(hwnd), FOCUS_TIMER, 120, None);
                     }
                 }
@@ -639,6 +672,7 @@ fn run(
         let foreground = GetForegroundWindow();
         let restore = foreground == hwnd || foreground == owner;
         let _ = KillTimer(Some(hwnd), FOCUS_TIMER);
+        let _ = KillTimer(Some(hwnd), CLICK_TIMER);
         let _ = ReleaseCapture();
         let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd);
         let _ = PostMessageW(Some(owner), WM_NULL, WPARAM(0), LPARAM(0));
@@ -646,5 +680,5 @@ fn run(
             let _ = SetForegroundWindow(previous);
         }
     }
-    Ok(picked)
+    Ok(())
 }

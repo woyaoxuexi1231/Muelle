@@ -186,6 +186,14 @@ pub(super) fn run_outside(outside: Outside) {
                 app.suspend_companion();
                 Ok(())
             });
+            let mut on_click = |id: u64| {
+                with_app("icono de bandeja", |app| {
+                    if let Some(bar) = &app.menubar {
+                        bar.invoke_tray(id, false);
+                    }
+                    Ok(())
+                });
+            };
             let mut on_context = |id: u64| {
                 crate::menu_guard::begin();
                 with_app("menú contextual de bandeja", |app| {
@@ -195,23 +203,16 @@ pub(super) fn run_outside(outside: Outside) {
                     Ok(())
                 });
             };
-            let picked = crate::tray_panel::show(
+            crate::tray_panel::show(
                 &gfx,
                 main_window(),
                 anchor,
                 look,
                 &icons,
+                &mut on_click,
                 &mut on_context,
             );
             with_app("cerrar panel de bandeja", App::after_menu);
-            if let Some(id) = picked {
-                with_app("icono de bandeja", |app| {
-                    if let Some(bar) = &app.menubar {
-                        bar.invoke_tray(id, false);
-                    }
-                    Ok(())
-                });
-            }
         }
         Outside::IslandMenu {
             gfx,
