@@ -60,6 +60,9 @@ const LEAVE_DELAY: Duration = Duration::from_millis(400);
 struct MultiWindowLayout {
     screen: RECT,
     bounds: RECT,
+    /// Extra pointer slack around the picker so moving between cards does
+    /// not count as leaving when the cursor clips the rounded edge/gap.
+    keep_slack: i32,
     cards: Vec<RECT>,
     per_page: usize,
     /// The screen edge the dock is on: the view opens away from it.
@@ -94,7 +97,8 @@ impl MultiWindowLayout {
             DockEdge::Bottom => (
                 ((anchor.left + (anchor.right - anchor.left) / 2) - width / 2)
                     .clamp(screen.left, (screen.right - width).max(screen.left)),
-                (anchor.top - height - gap).max(screen.top),
+                (anchor.top - height - gap)
+                    .clamp(screen.top, (screen.bottom - height).max(screen.top)),
             ),
             DockEdge::Left => ((anchor.right + gap).min(screen.right - width), beside_top),
             DockEdge::Right => ((anchor.left - gap - width).max(screen.left), beside_top),
@@ -119,6 +123,7 @@ impl MultiWindowLayout {
                 right: left + width,
                 bottom: top + height,
             },
+            keep_slack: (8.0 * scale).round() as i32,
             cards,
             per_page,
             edge,
@@ -149,7 +154,14 @@ impl MultiWindowLayout {
     }
 
     fn keeps_open(&self, anchor: RECT, point: POINT) -> bool {
-        if contains(self.bounds, point) || contains(anchor, point) {
+        let slack = self.keep_slack;
+        let loose = RECT {
+            left: self.bounds.left - slack,
+            top: self.bounds.top - slack,
+            right: self.bounds.right + slack,
+            bottom: self.bounds.bottom + slack,
+        };
+        if contains(loose, point) || contains(anchor, point) {
             return true;
         }
         // Widen towards the whole picker: a diagonal path to an outer card
@@ -366,6 +378,12 @@ impl MultiWindowView {
     pub fn matches(&self, windows: &[isize]) -> bool {
         self.windows.len() == windows.len()
             && self.windows.iter().all(|hwnd| windows.contains(hwnd))
+    }
+
+    /// Re-syncs the foreground baseline after the picker's owning click
+    /// returns focus to the previously active app.
+    pub fn set_foreground(&mut self, foreground: isize) {
+        self.foreground = foreground;
     }
 
     fn local_cursor(&self) -> Result<POINT> {
@@ -696,11 +714,16 @@ impl MultiWindowView {
         mouse_down: bool,
         now: Instant,
     ) -> Result<bool> {
-        if foreground != self.foreground {
-            self.clear_peek();
-            return Ok(false);
-        }
         let inside = self.layout.keeps_open(self.anchor, point);
+        if foreground != self.foreground {
+            if !inside {
+                self.clear_peek();
+                return Ok(false);
+            }
+            // While the pointer is over the picker (e.g. crossing between
+            // cards), a transient foreground change must not tear it down.
+            self.foreground = foreground;
+        }
         if escape || (mouse_down && !self.mouse_was_down && !inside) {
             self.clear_peek();
             return Ok(false);
@@ -1254,6 +1277,75 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn multi_window_view_should_stay_inside_the_middle_stage_not_the_full_monitor() {
+        let stage = RECT {
+            left: 12,
+            top: 72,
+            right: 2548,
+            bottom: 1345,
+        };
+        for (icon_x, count) in [(40, 3), (120, 5), (1530, 3), (2520, 2), (1530, 12)] {
+            let anchor = RECT {
+                left: icon_x - 24,
+                top: 1350,
+                right: icon_x + 24,
+                bottom: 1392,
+            };
+            let layout = MultiWindowLayout::new(stage, anchor, DockEdge::Bottom, 1.5, count);
+            assert!(
+                layout.bounds.left >= stage.left && layout.bounds.right <= stage.right,
+                "horizontal overflow for icon {icon_x} with {count} windows: {:?}",
+                layout.bounds
+            );
+            assert!(
+                layout.bounds.top >= stage.top && layout.bounds.bottom <= stage.bottom,
+                "vertical overflow for icon {icon_x} with {count} windows: {:?}",
+                layout.bounds
+            );
+            for rect in &layout.cards {
+                assert!(rect.left >= 0 && rect.right <= layout.bounds.right - layout.bounds.left);
+                assert!(rect.top >= 0 && rect.bottom <= layout.bounds.bottom - layout.bounds.top);
+            }
+        }
+    }
+
+    #[test]
+    fn picker_keeps_open_with_pointer_slack_between_cards() {
+        let stage = RECT {
+            left: 12,
+            top: 72,
+            right: 2548,
+            bottom: 1345,
+        };
+        let anchor = RECT {
+            left: 1506,
+            top: 1350,
+            right: 1554,
+            bottom: 1392,
+        };
+        let layout = MultiWindowLayout::new(stage, anchor, DockEdge::Bottom, 1.5, 3);
+        let bounds = layout.bounds;
+        let on_card = POINT {
+            x: bounds.left + 20,
+            y: bounds.top + 20,
+        };
+        let clipped_edge = POINT {
+            x: bounds.left - 1,
+            y: bounds.top + 20,
+        };
+        let far_outside = POINT {
+            x: bounds.right + 100,
+            y: bounds.bottom + 100,
+        };
+        assert!(layout.keeps_open(anchor, on_card));
+        assert!(
+            layout.keeps_open(anchor, clipped_edge),
+            "a few pixels at the rounded edge/gap must still belong to the picker"
+        );
+        assert!(!layout.keeps_open(anchor, far_outside));
     }
 
     #[test]

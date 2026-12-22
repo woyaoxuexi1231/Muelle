@@ -3,7 +3,7 @@
 use anyhow::Result;
 use muelle_config::WindowPreviews;
 use windows::Win32::{
-    Foundation::POINT,
+    Foundation::{POINT, RECT},
     UI::WindowsAndMessaging::{GetCursorPos, KillTimer, SetTimer},
 };
 
@@ -13,6 +13,27 @@ use crate::{
 };
 
 use super::{App, HIDE_DELAY_MS, HIDE_TIMER, PREVIEW_DWELL_MS, PREVIEW_TIMER, Role, window_of};
+
+/// The middle stage: the monitor's work area after the three-panel AppBars
+/// reserved the status bar, dock and side gutters. Popup previews are kept
+/// inside this rectangle rather than the full monitor.
+fn preview_area(stage: &super::Stage) -> RECT {
+    let screen = stage.key.screen;
+    let center = POINT {
+        x: screen.left + (screen.right - screen.left) / 2,
+        y: screen.top + (screen.bottom - screen.top) / 2,
+    };
+    let work = muelle_shell::system::monitor_at(center).map(|monitor| RECT {
+        left: monitor.work_left,
+        top: monitor.work_top,
+        right: monitor.work_right,
+        bottom: monitor.work_bottom,
+    });
+    match work {
+        Some(rect) if rect.right - rect.left >= 320 && rect.bottom - rect.top >= 200 => rect,
+        _ => screen,
+    }
+}
 
 impl App {
     pub(super) fn preview_target(&self) -> Option<(&str, usize)> {
@@ -186,6 +207,7 @@ impl App {
         let state = stage.magnified(self.cursor, self.amount.value);
         let rect = &state.rects[index];
         let anchor = stage.screen_rect(*rect);
+        let area = preview_area(stage);
         let windows = self.preview_windows(&candidate);
         if windows.is_empty() {
             return Ok(());
@@ -196,7 +218,9 @@ impl App {
             windows,
             &multi_window_view::Anchor {
                 icon: anchor,
-                screen: stage.key.screen,
+                // Previews belong to the middle stage, not the full display:
+                // keep them clear of the status bar, dock and side gutters.
+                screen: area,
                 edge: stage.frame.edge,
             },
             stage.scale,

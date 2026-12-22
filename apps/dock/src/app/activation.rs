@@ -1070,7 +1070,12 @@ impl App {
     }
 
     pub(super) fn on_foreground_changed(&mut self) -> Result<()> {
-        self.close_preview();
+        // An open picker monitors foreground changes itself in its tick: a
+        // transient switch while the pointer rests on a card must not make the
+        // popup vanish. Without a picker, cancel any pending dwell as before.
+        if self.preview.is_none() {
+            self.close_preview();
+        }
         let foreground = tracker::foreground_window();
         let identity_changed = self.tracker.refresh_browser(foreground);
         self.flights.retain(|flight| flight.is_current(foreground));

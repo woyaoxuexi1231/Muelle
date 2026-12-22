@@ -402,12 +402,27 @@ impl App {
         self.close_preview();
         self.close_group_view();
         self.close_folder_stack();
-        match pending.action {
+        let result = match pending.action {
             PendingAction::App(id) => {
                 self.click_app_on_with_foreground(id, self.app_display(), pending.foreground)
             }
             PendingAction::Window(hwnd) => self.activating(vec![hwnd]),
+        };
+        if result.is_none() {
+            // No app window was raised (a multi-window picker opened, or the
+            // click was ignored): hand focus back to the previous app instead
+            // of leaving the invisible input window in front. Keep the picker
+            // synced to whatever foreground actually resulted.
+            if let Some(picker) = self.preview.as_mut() {
+                if pending.foreground != 0 {
+                    muelle_shell::launcher::activate(&[pending.foreground]);
+                }
+                picker.set_foreground(tracker::foreground_window());
+            } else if pending.foreground != 0 {
+                muelle_shell::launcher::activate(&[pending.foreground]);
+            }
         }
+        result
     }
 
     pub(super) fn leave_if_outside(&mut self, point: POINT) -> Result<()> {
